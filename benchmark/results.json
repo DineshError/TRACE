@@ -1,6 +1,6 @@
 {
   "dataset": "Acme Lab (fictional organisation, reserved .example domain), 2 recorded scans",
-  "generated_at": "2026-12-15T04:40:43Z",
+  "generated_at": "2026-12-16T09:30:57Z",
   "discovery": {
     "owned_hosts_in_truth": 21,
     "found": 21,
@@ -245,18 +245,18 @@
     "note": "Modelled, illustrative probabilities used to rank fixes, not a forecast."
   },
   "performance": {
-    "pipeline_seconds_median": 0.039,
+    "pipeline_seconds_median": 0.077,
     "runs": 5,
     "stage_seconds": {
-      "collect": 0.0,
-      "attribution": 0.01,
-      "prediction": 0.011,
-      "environment": 0.013,
-      "technology": 0.0,
+      "collect": 0.002,
+      "attribution": 0.019,
+      "prediction": 0.023,
+      "environment": 0.023,
+      "technology": 0.001,
       "apis": 0.0,
-      "cve": 0.001,
+      "cve": 0.002,
       "third_parties": 0.0,
-      "risk": 0.001
+      "risk": 0.003
     },
     "hosts_processed": 31
   },

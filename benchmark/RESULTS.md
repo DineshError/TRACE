@@ -17,4 +17,4 @@ Small lab built by the team. Shows the method end to end; not an accuracy claim 
 | CVE mapping | False positives removed | 92% (12 -> 1) |
 | Third parties | Precision / recall | 1.00 / 1.00; takeover found: True |
 | Monitoring | Planted changes detected | 3/3 |
-| Performance | Full pipeline, median | 0.039 s for 31 hosts |
+| Performance | Full pipeline, median | 0.077 s for 31 hosts |
