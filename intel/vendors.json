@@ -1,0 +1,15 @@
+{
+ "_note": "Vendor catalogue for the lab (fictional .example vendors). In production, extend with real SaaS, CDN and script providers.",
+ "vendors": [
+  {"suffix": "cloudedge.example", "name": "CloudEdge CDN", "category": "CDN / WAF", "criticality": 0.5, "takeover_prone": false},
+  {"suffix": "polyfill-cdn.example", "name": "polyfill-cdn", "category": "JavaScript library CDN", "criticality": 0.8, "takeover_prone": false},
+  {"suffix": "supportdesk.example", "name": "SupportDesk", "category": "Support widget (CRM)", "criticality": 0.5, "takeover_prone": false},
+  {"suffix": "paygate.example", "name": "PayGate", "category": "Payment SDK", "criticality": 0.9, "takeover_prone": false},
+  {"suffix": "promopages.example", "name": "PromoPages", "category": "Landing-page hosting", "criticality": 0.4, "takeover_prone": true},
+  {"suffix": "metricshub.example", "name": "MetricsHub", "category": "Analytics", "criticality": 0.4, "takeover_prone": false},
+  {"suffix": "mailrelay.example", "name": "MailRelay", "category": "Email delivery", "criticality": 0.6, "takeover_prone": false},
+  {"suffix": "dnshost.example", "name": "DNSHost", "category": "DNS provider", "criticality": 0.7, "takeover_prone": false},
+  {"suffix": "recruitly.example", "name": "Recruitly", "category": "Recruitment platform", "criticality": 0.2, "takeover_prone": true},
+  {"suffix": "chatbubble.example", "name": "ChatBubble", "category": "Chat widget", "criticality": 0.5, "takeover_prone": false}
+ ]
+}

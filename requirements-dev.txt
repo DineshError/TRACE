@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest==8.3.4
+anthropic>=0.40   # optional: only for extracting preconditions of new CVEs

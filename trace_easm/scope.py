@@ -1,0 +1,85 @@
+"""Scope guard: TRACE refuses to touch anything outside the authorised scope.
+
+Passive sources (certificate transparency, public DNS) may be queried for the
+seed keywords. Active checks (HTTP requests, port checks, probes) are allowed
+only on hosts under an allowed apex, and only after the ownership TXT record
+has been verified. Every decision is written to the audit log.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+
+class OutOfScope(Exception):
+    pass
+
+
+@dataclass
+class Scope:
+    organisation: str
+    seed_domains: list[str]
+    keywords: list[str]
+    inventory: list[str]
+    allow_apexes: list[str]
+    active_enabled: bool
+    proof_record: str | None
+    crown_jewels: list[dict]
+    business_tags: dict[str, str]
+    ownership_verified: bool = False
+    audit: list[dict] = field(default_factory=list)
+
+    @classmethod
+    def load(cls, path: str | Path) -> "Scope":
+        d = yaml.safe_load(Path(path).read_text())
+        ac = d.get("active_checks", {}) or {}
+        return cls(
+            organisation=d["organisation"],
+            seed_domains=[s.lower() for s in d["seed_domains"]],
+            keywords=[k.lower() for k in d.get("keywords", [])],
+            inventory=[h.lower() for h in d.get("inventory", [])],
+            allow_apexes=[a.lower() for a in ac.get("allow_apexes", d["seed_domains"])],
+            active_enabled=bool(ac.get("enabled", False)),
+            proof_record=(d.get("ownership_proof") or {}).get("record"),
+            crown_jewels=d.get("crown_jewels", []),
+            business_tags={k.lower(): v for k, v in (d.get("business_tags") or {}).items()},
+        )
+
+    # ------------------------------------------------------------------
+    def _log(self, action: str, target: str, allowed: bool, reason: str) -> None:
+        self.audit.append({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "action": action,
+                           "target": target, "allowed": allowed, "reason": reason})
+
+    def verify_ownership(self, txt_records: list[str]) -> bool:
+        ok = self.proof_record is not None and any(self.proof_record in t for t in txt_records)
+        self.ownership_verified = ok
+        self._log("verify_ownership", ",".join(self.seed_domains), ok,
+                  "TXT proof found" if ok else "TXT proof missing: active checks stay off")
+        return ok
+
+    def in_apex(self, host: str) -> bool:
+        host = host.lower().rstrip(".")
+        return any(host == a or host.endswith("." + a) for a in self.allow_apexes)
+
+    def check_active(self, action: str, host: str) -> None:
+        """Raise OutOfScope unless an active check on this host is allowed."""
+        if not self.active_enabled:
+            self._log(action, host, False, "active checks disabled in scope file")
+            raise OutOfScope(f"active checks are disabled: {host}")
+        if not self.ownership_verified:
+            self._log(action, host, False, "ownership not verified")
+            raise OutOfScope(f"ownership not verified: {host}")
+        if not self.in_apex(host):
+            self._log(action, host, False, "host outside allowed apex domains")
+            raise OutOfScope(f"outside scope: {host}")
+        self._log(action, host, True, "in scope")
+
+    def allow_active(self, action: str, host: str) -> bool:
+        try:
+            self.check_active(action, host)
+            return True
+        except OutOfScope:
+            return False

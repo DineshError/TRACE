@@ -1,0 +1,76 @@
+{
+ "_note": "Bundled offline intel cache. CVE IDs, affected ranges and CISA KEV status follow public records; EPSS values here are illustrative placeholders kept fixed for reproducible demos; live mode refreshes CVSS, EPSS and KEV from NVD, FIRST and CISA. Preconditions were extracted from CVE and advisory text by the LLM extractor (trace/engines/llm.py) and reviewed, then cached here so scans run offline.",
+ "cves": [
+  {"id": "CVE-2021-41773", "product": "apache_http_server", "affected": [{"min": "2.4.49", "max": "2.4.49"}],
+   "cvss": 7.5, "epss": 0.94, "kev": true, "summary": "Path traversal in Apache HTTP Server 2.4.49 lets attackers read files outside the document root; with mod_cgi enabled it allows remote code execution.",
+   "preconditions": [
+     {"id": "version", "text": "Server version is in the affected range", "type": "version", "required": true},
+     {"id": "traversal", "text": "Path traversal is reachable (directories not protected by 'Require all denied')", "type": "probe", "path": "/cgi-bin/.%2e/.%2e/etc/passwd", "expect": "root:", "required": true},
+     {"id": "cgi", "text": "mod_cgi enabled (needed only for the code-execution variant)", "type": "unobservable", "required": false}
+   ], "fix": "Upgrade Apache HTTP Server to 2.4.51 or later", "effort": 1},
+  {"id": "CVE-2021-42013", "product": "apache_http_server", "affected": [{"min": "2.4.49", "max": "2.4.50"}],
+   "cvss": 9.8, "epss": 0.94, "kev": true, "summary": "Incomplete fix for CVE-2021-41773; path traversal and remote code execution in 2.4.49 and 2.4.50.",
+   "preconditions": [
+     {"id": "version", "text": "Server version is in the affected range", "type": "version", "required": true},
+     {"id": "traversal", "text": "Path traversal is reachable", "type": "probe", "path": "/cgi-bin/.%2e/.%2e/etc/passwd", "expect": "root:", "required": true},
+     {"id": "cgi", "text": "mod_cgi enabled (needed for code execution)", "type": "unobservable", "required": false}
+   ], "fix": "Upgrade Apache HTTP Server to 2.4.51 or later", "effort": 1},
+  {"id": "CVE-2021-23017", "product": "nginx", "affected": [{"min": "0.6.18", "max": "1.20.0"}],
+   "cvss": 7.7, "epss": 0.02, "kev": false, "summary": "Off-by-one in the nginx DNS resolver can crash workers or overwrite memory when the 'resolver' directive is used.",
+   "preconditions": [
+     {"id": "version", "text": "Upstream version is in the affected range", "type": "version", "required": true},
+     {"id": "backport", "text": "Build is not a distribution package that carries the fix", "type": "backport", "required": true},
+     {"id": "resolver", "text": "The 'resolver' directive is configured", "type": "unobservable", "required": true}
+   ], "fix": "Upgrade nginx to 1.20.1 or a patched distribution build", "effort": 1},
+  {"id": "CVE-2020-11022", "product": "jquery", "affected": [{"min": "1.2.0", "max": "3.4.1"}],
+   "cvss": 6.1, "epss": 0.01, "kev": false, "summary": "Passing untrusted HTML to jQuery DOM manipulation methods such as .html() may execute script.",
+   "preconditions": [
+     {"id": "version", "text": "Library version is in the affected range", "type": "version", "required": true},
+     {"id": "sink", "text": "Application code passes HTML into .html(), .append() or similar", "type": "js_sink", "pattern": "\\.(html|append|prepend|after|before|replaceWith)\\(", "required": true}
+   ], "fix": "Upgrade jQuery to 3.5.0 or later", "effort": 2},
+  {"id": "CVE-2022-21661", "product": "wordpress", "affected": [{"min": "3.7.0", "max": "5.8.2"}],
+   "cvss": 7.5, "epss": 0.05, "kev": false, "summary": "SQL injection through WP_Query when a plugin or theme passes user input to tax_query.",
+   "preconditions": [
+     {"id": "version", "text": "WordPress core version is in the affected range", "type": "version", "required": true},
+     {"id": "plugin", "text": "A plugin or theme passes user input to WP_Query tax_query", "type": "unobservable", "required": true}
+   ], "fix": "Upgrade WordPress to 5.8.3 or later", "effort": 3},
+  {"id": "CVE-2023-25577", "product": "werkzeug", "affected": [{"min": "0.0.0", "max": "2.2.2"}],
+   "cvss": 7.5, "epss": 0.02, "kev": false, "summary": "Unlimited multipart form parts let an attacker exhaust CPU and memory.",
+   "preconditions": [
+     {"id": "version", "text": "Werkzeug version is in the affected range", "type": "version", "required": true},
+     {"id": "multipart", "text": "An endpoint parses multipart form data", "type": "unobservable", "required": true}
+   ], "fix": "Upgrade Werkzeug to 2.2.3 or later", "effort": 2},
+  {"id": "CVE-2023-38408", "product": "openssh", "affected": [{"min": "5.5", "max": "9.3p1"}],
+   "cvss": 9.8, "epss": 0.03, "kev": false, "summary": "ssh-agent PKCS#11 support can be abused for remote code execution when an agent is forwarded to an attacker-controlled host.",
+   "preconditions": [
+     {"id": "version", "text": "OpenSSH version is in the affected range", "type": "version", "required": true},
+     {"id": "backport", "text": "Build is not a distribution package that carries the fix", "type": "backport", "required": true},
+     {"id": "agent", "text": "Users forward ssh-agent to this host", "type": "unobservable", "required": true}
+   ], "fix": "Upgrade OpenSSH or apply the distribution update", "effort": 1},
+  {"id": "CVE-2023-48795", "product": "openssh", "affected": [{"min": "0.0", "max": "9.5p1"}],
+   "cvss": 5.9, "epss": 0.6, "kev": false, "summary": "Terrapin: prefix truncation weakens SSH channel integrity for some cipher modes.",
+   "preconditions": [
+     {"id": "version", "text": "OpenSSH version is in the affected range", "type": "version", "required": true},
+     {"id": "backport", "text": "Build is not a distribution package that carries the fix", "type": "backport", "required": true}
+   ], "fix": "Apply the distribution OpenSSH update", "effort": 1},
+  {"id": "CVE-2020-1938", "product": "tomcat", "affected": [{"min": "9.0.0", "max": "9.0.30"}],
+   "cvss": 9.8, "epss": 0.94, "kev": true, "summary": "Ghostcat: the AJP connector lets attackers read web application files and, with file upload, execute code.",
+   "preconditions": [
+     {"id": "version", "text": "Tomcat version is in the affected range", "type": "version", "required": true},
+     {"id": "ajp", "text": "AJP connector port 8009 is reachable", "type": "port", "port": 8009, "required": true}
+   ], "fix": "Upgrade Tomcat to 9.0.31 or later, or disable AJP", "effort": 2},
+  {"id": "CVE-2022-22965", "product": "spring_framework", "affected": [{"min": "5.3.0", "max": "5.3.17"}],
+   "cvss": 9.8, "epss": 0.97, "kev": true, "summary": "Spring4Shell: data binding allows remote code execution on JDK 9+ when the application is deployed as a WAR on Tomcat.",
+   "preconditions": [
+     {"id": "version", "text": "Spring Framework version is in the affected range", "type": "version", "required": true},
+     {"id": "jdk", "text": "Runs on JDK 9 or later", "type": "probe_json", "path": "/actuator/env", "field": "java.version", "check": "jdk9plus", "required": true},
+     {"id": "war", "text": "Deployed as a WAR on Apache Tomcat (not an executable jar)", "type": "probe_json", "path": "/actuator/env", "field": "packaging", "check": "is_war", "required": true}
+   ], "fix": "Upgrade Spring Framework to 5.3.18 or later", "effort": 2},
+  {"id": "CVE-2021-43798", "product": "grafana", "affected": [{"min": "8.0.0", "max": "8.3.0"}],
+   "cvss": 7.5, "epss": 0.94, "kev": true, "summary": "Directory traversal through plugin URLs lets unauthenticated users read local files.",
+   "preconditions": [
+     {"id": "version", "text": "Grafana version is in the affected range", "type": "version", "required": true},
+     {"id": "traversal", "text": "Plugin path traversal is reachable", "type": "probe", "path": "/public/plugins/alertlist/../../../../../../../etc/passwd", "expect": "root:", "required": true}
+   ], "fix": "Upgrade Grafana to 8.3.1 or later", "effort": 1}
+ ]
+}

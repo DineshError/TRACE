@@ -1,0 +1,44 @@
+"""Export a static copy of the dashboard (no backend) to site/.
+
+The static site shows saved output from the real pipeline for both lab
+scans and the benchmark. Host it on GitHub Pages, Netlify or any static
+host as the live demo link. Interactive simulations run in the browser on
+that saved data; feedback and new scans need the API.
+
+Run:  python scripts/export_static.py
+"""
+import json
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from trace_easm.collectors.lab import LabSource
+from trace_easm.pipeline import run
+from trace_easm.scope import Scope
+
+ROOT = Path(__file__).resolve().parents[1]
+LAB = ROOT / "lab" / "acme_lab"
+SITE = ROOT / "site"
+
+
+def main():
+    if SITE.exists():
+        shutil.rmtree(SITE)
+    (SITE / "snapshot").mkdir(parents=True)
+    shutil.copy(ROOT / "trace_easm" / "web" / "index.html", SITE / "index.html")
+    r1 = run(LabSource(LAB / "scan_1.json"), Scope.load(LAB / "scope.yaml"), scan_id="lab_scan_1")
+    r2 = run(LabSource(LAB / "scan_2.json"), Scope.load(LAB / "scope.yaml"), prev=r1, scan_id="lab_scan_2")
+    scans = []
+    for i, r in enumerate((r1, r2), 1):
+        (SITE / "snapshot" / f"{r['scan_id']}.json").write_text(json.dumps(r))
+        scans.append({"id": r["scan_id"], "created_at": r["observed_at"], "mode": "lab",
+                      "label": f"Acme Lab replay, scan {i}", "summary": r["summary"]})
+    (SITE / "snapshot" / "scans.json").write_text(json.dumps(scans))
+    shutil.copy(ROOT / "benchmark" / "results.json", SITE / "snapshot" / "benchmark.json")
+    (SITE / ".nojekyll").write_text("")
+    print("Static site written to", SITE)
+
+
+if __name__ == "__main__":
+    main()

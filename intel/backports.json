@@ -1,0 +1,13 @@
+{
+ "_note": "Distribution builds that carry security fixes without changing the upstream version string. 'exact' entries compare a full build string (SSH banners reveal it). 'distro' entries apply when only the upstream version and distribution are visible (an HTTP Server header).",
+ "exact": [
+  {"product": "openssh", "cve": "CVE-2023-38408", "build_prefix": "8.9p1 Ubuntu-3ubuntu0.", "fixed_from": 3},
+  {"product": "openssh", "cve": "CVE-2023-48795", "build_prefix": "8.9p1 Ubuntu-3ubuntu0.", "fixed_from": 6}
+ ],
+ "distro": [
+  {"product": "nginx", "cve": "CVE-2021-23017", "version": "1.18.0", "distro": "Ubuntu", "status": "fixed",
+   "reason": "Every supported Ubuntu build of nginx 1.18.0 (focal 1.18.0-0ubuntu1.2+, jammy 1.18.0-6ubuntu14+) carries the fix"},
+  {"product": "nginx", "cve": "CVE-2021-23017", "version": "1.14.0", "distro": "Ubuntu", "status": "depends_on_build",
+   "reason": "Ubuntu 18.04 builds before 1.14.0-0ubuntu1.9 are vulnerable; the build is not visible from outside"}
+ ]
+}

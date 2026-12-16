@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+import re
+from urllib.parse import urlparse
+
+ENV_TOKENS = {"dev": "Development", "develop": "Development", "uat": "UAT", "staging": "UAT", "stg": "UAT",
+              "preprod": "UAT", "qa": "QA", "test": "Testing", "tst": "Testing", "sandbox": "Sandbox", "sbx": "Sandbox"}
+
+
+def apex_of(host: str) -> str:
+    """Registrable domain. Good enough for single-label suffixes such as .example;
+    a production build should use the Public Suffix List."""
+    parts = host.lower().rstrip(".").split(".")
+    return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
+
+def first_label(host: str) -> str:
+    return host.split(".")[0]
+
+
+def label_tokens(host: str) -> list[str]:
+    return [t for t in re.split(r"[-_.0-9]+", first_label(host).lower()) if t]
+
+
+def host_of(url: str) -> str:
+    return (urlparse(url).hostname or "").lower()
+
+
+def vkey(v: str) -> list:
+    """Sortable key for version strings like 1.18.0, 8.9p1, 2.4.49."""
+    out = []
+    for tok in re.findall(r"\d+|[a-z]+", str(v).lower()):
+        out.append((1, int(tok)) if tok.isdigit() else (0, tok))
+    return out
+
+
+def vcmp(a: str, b: str) -> int:
+    ka, kb = vkey(a), vkey(b)
+    n = max(len(ka), len(kb))
+    ka += [(1, 0)] * (n - len(ka))
+    kb += [(1, 0)] * (n - len(kb))
+    return (ka > kb) - (ka < kb)
+
+
+def in_range(v: str, lo: str, hi: str) -> bool:
+    return vcmp(v, lo) >= 0 and vcmp(v, hi) <= 0
+
+
+def text_of(http: dict) -> str:
+    html = http.get("html", "")
+    body = re.sub(r"<script.*?</script>", " ", html, flags=re.S | re.I)
+    body = re.sub(r"<[^>]+>", " ", body)
+    return re.sub(r"\s+", " ", f"{http.get('title', '')} {body}").strip()

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRACE</title>
+<meta name="claude:search" content="TRACE, an external attack surface and supply chain security dashboard. Shows discovered assets with ownership confidence, API inventory, CVE verdicts from precondition checks, third-party vendors, an interactive attack graph with blast-radius simulation, a remediation optimiser and benchmark results for a fictional lab organisation. Resembles an EASM or security operations console.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{ /* layout: top bar, tab strip, one working view, evidence drawer on the right */
+  --bg:#F2F5F4; --panel:#FFFFFF; --ink:#0E1A2B; --muted:#586577; --line:#D6DDE1; --navy:#0E1A2B;
+  --teal:#0F766E; --teal-soft:#DDF0EC; --orange:#B9531B; --orange-soft:#FBE8DA; --amber:#8A6100; --amber-soft:#FBF0D0;
+  --red:#B3261E; --red-soft:#FBE2DF; --green:#18794A; --green-soft:#DCF0E4;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace; color-scheme:light;
+}
+*{box-sizing:border-box} html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}
+h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px} .mono{font-family:var(--mono);font-size:.92em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--navy);color:#F2F5F4;padding:14px 24px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
+.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}.brand b{font-size:26px;letter-spacing:.14em}.brand span{color:#B8C5D6;font-size:14px}
+.scanbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:#B8C5D6;font-size:13px}.scanbar .mono{color:#F2F5F4}
+.scanbar select{background:#1B2E47;color:#F2F5F4;border:1px solid #2A4060;border-radius:6px;padding:5px 8px;font:inherit}
+.tb{background:#1B2E47;color:#F2F5F4;border:1px solid #2A4060;border-radius:6px;padding:5px 12px;cursor:pointer}.tb:hover{border-color:#4FD1BF}
+.tb[disabled]{opacity:.5;cursor:default}
+.mode{font-size:12px;padding:2px 8px;border-radius:999px;background:#11433F;color:#CDEFEA}
+.tabs{display:flex;gap:2px;background:var(--panel);border-bottom:1px solid var(--line);padding:0 16px;overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:13px 14px;cursor:pointer;color:var(--muted);font-weight:500;white-space:nowrap}
+.tabs button:hover{color:var(--ink)}.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--teal);font-weight:600}
+.labnote{background:var(--amber-soft);color:#5A3F00;border-bottom:1px solid #E7D49A;padding:7px 16px;font-size:13px;text-align:center}
+</style>
+<header class="top">
+  <div class="brand"><b>TRACE</b><span>Third-party Risk &amp; Attack-surface Correlation Engine</span></div>
+  <div class="scanbar">
+    <span id="orgname"></span>
+    <label for="scansel" class="sr">Scan</label><select id="scansel"></select>
+    <span class="mode" id="modechip"></span>
+    <button class="tb" id="nextscan">Run next scan</button>
+    <button class="tb" id="resetdemo">Reset demo</button>
+  </div>
+</header>
+<div class="labnote" id="labnote">Acme Lab is a fictional organisation on the reserved .example domain. Scans replay recorded observations through the real engines.</div>
+<nav class="tabs" role="tablist" aria-label="Sections">
+  <button role="tab" data-view="overview" aria-selected="true">Overview</button>
+  <button role="tab" data-view="assets" aria-selected="false">Assets</button>
+  <button role="tab" data-view="apis" aria-selected="false">APIs</button>
+  <button role="tab" data-view="findings" aria-selected="false">Vulnerabilities</button>
+  <button role="tab" data-view="vendors" aria-selected="false">Third parties</button>
+  <button role="tab" data-view="graph" aria-selected="false">Attack graph</button>
+  <button role="tab" data-view="remediation" aria-selected="false">Remediation lab</button>
+  <button role="tab" data-view="benchmark" aria-selected="false">Benchmark</button>
+</nav>
+
+<style>
+main{max-width:1280px;margin:0 auto;padding:24px 16px 56px}.view[hidden]{display:none}
+.vh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px 16px;margin-bottom:16px}
+.vh h2{font-size:22px}.vh p{margin:4px 0 0;color:var(--muted);max-width:72ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.c-teal{background:var(--teal-soft);color:var(--teal);border-color:#B7DDD6}.c-orange{background:var(--orange-soft);color:var(--orange);border-color:#F0C7AB}
+.c-amber{background:var(--amber-soft);color:var(--amber);border-color:#E7D49A}.c-red{background:var(--red-soft);color:var(--red);border-color:#F0B9B4}
+.c-green{background:var(--green-soft);color:var(--green);border-color:#B3DEC5}.c-grey{background:#E8ECEE;color:#3B4757;border-color:#D0D7DB}
+.btn{background:var(--navy);color:#fff;border:1px solid var(--navy);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:500}.btn:hover{background:#1B2E47}
+.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}.btn.ghost:hover{border-color:var(--teal)}
+.note{color:var(--muted);font-size:13px}.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;font-weight:600;padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid #E7ECEE;vertical-align:middle}
+tbody tr.row{cursor:pointer}tbody tr.row:hover{background:#F6F9F8}tbody tr:last-child td{border-bottom:0}
+.bar{display:inline-block;width:64px;height:7px;border-radius:4px;background:#E2E8EA;vertical-align:middle;overflow:hidden;margin-right:8px}.bar i{display:block;height:100%;background:var(--teal)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters button{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 14px;cursor:pointer;font-size:13.5px}
+.filters button[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+td .host{font-family:var(--mono);font-size:13.5px;font-weight:500}
+.empty{padding:20px;color:var(--muted)}
+</style>
+<main>
+
+<section id="overview" class="view">
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.kpi{padding:14px 16px}.kpi .n{font-size:30px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi .l{color:var(--muted);font-size:13px;margin-top:4px}.kpi.hot{border-color:#F0C7AB;background:#FEF6F0}.kpi.hot .n{color:var(--orange)}
+.two{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}@media(max-width:880px){.two{grid-template-columns:1fr}}
+.two h3{font-size:16px;margin-bottom:10px}
+.story{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 0;cursor:pointer}
+.story:first-of-type{border-top:0}.story .t{font-weight:600;display:flex;justify-content:space-between;gap:12px}
+.story .p{font-variant-numeric:tabular-nums;color:var(--orange);white-space:nowrap}.story .s{color:var(--muted);font-size:13.5px;margin-top:2px}
+.feed{list-style:none;margin:0;padding:0}.feed li{padding:9px 0;border-top:1px solid var(--line);font-size:14px;display:grid;grid-template-columns:76px 1fr;gap:10px}
+.feed li:first-child{border-top:0}
+</style>
+<div class="vh"><div><h2>Overview</h2><p>What is exposed, what changed since the last scan, and where the greatest risk sits.</p></div></div>
+<div class="kpis" id="kpis"></div>
+<div class="two">
+  <div class="card"><h3 id="pathsh">Top attack paths</h3><div id="stories"></div><p class="note" style="margin:8px 0 0">Path probabilities are modelled to rank risk, not forecasts. Click a path to see it on the graph.</p></div>
+  <div class="card"><h3>Changes since the previous scan</h3><ul class="feed" id="feed"></ul></div>
+</div>
+</section>
+
+<section id="assets" class="view" hidden>
+<div class="vh"><div><h2>Assets</h2><p>Every host TRACE attributed to the organisation. Shadow assets are not in the customer's inventory. Confidence is calibrated.</p></div>
+  <div class="filters" id="afilters"><button data-f="all" aria-pressed="true">All</button><button data-f="shadow" aria-pressed="false">Shadow only</button><button data-f="nonprod" aria-pressed="false">Non-production</button><button data-f="predicted" aria-pressed="false">Predicted</button></div></div>
+<div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Host</th><th>Environment</th><th>Inventory</th><th>Ownership</th><th>Technology</th><th>Flags</th></tr></thead><tbody id="atbody"></tbody></table></div>
+<div class="card" style="margin-top:16px" id="lookalikes"></div>
+</section>
+
+<section id="apis" class="view" hidden>
+<div class="vh"><div><h2>API inventory</h2><p>REST, SOAP and GraphQL endpoints from JavaScript bundles, archived URLs and exposed specifications. Endpoints not described in any specification are shadow APIs.</p></div></div>
+<div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Endpoint</th><th>Type</th><th>Version</th><th>Auth</th><th>Documented</th><th>Exposure</th><th>Risk</th></tr></thead><tbody id="apitbody"></tbody></table></div>
+</section>
+
+<section id="findings" class="view" hidden>
+<style>
+.sumbar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:16px;padding:14px 16px}.sumbar .big{font-size:20px;font-weight:600}
+details.cve{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+details.cve summary{list-style:none;cursor:pointer;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center}
+details.cve summary::-webkit-details-marker{display:none}details.cve[open] summary{border-bottom:1px solid var(--line)}
+.cid{font-family:var(--mono);font-weight:500}.cprod{color:var(--muted);font-size:13.5px}.badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cbody{padding:14px 16px;display:grid;grid-template-columns:1.3fr 1fr;gap:20px}@media(max-width:820px){.cbody{grid-template-columns:1fr}}
+.cbody h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.pre{list-style:none;margin:0;padding:0}.pre li{display:grid;grid-template-columns:86px 1fr;gap:10px;padding:8px 0;border-top:1px solid #E7ECEE;font-size:14px}
+.pre li:first-child{border-top:0}.pre .ev{display:block;color:var(--muted);font-family:var(--mono);font-size:12.5px;margin-top:2px}
+.fac{display:grid;grid-template-columns:170px 1fr 40px;gap:8px;align-items:center;font-size:13px;margin:5px 0}.fac .bar{width:100%;margin:0}
+.gap{margin-top:10px;background:var(--amber-soft);border:1px solid #E7D49A;border-radius:8px;padding:8px 12px;font-size:13.5px}
+.expo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:11px 0;border-top:1px solid var(--line);align-items:center}.expo:first-child{border-top:0}
+</style>
+<div class="vh"><div><h2>Vulnerabilities and exposures</h2><p>Version matching proposes CVE candidates. TRACE then checks each CVE's real preconditions against collected evidence before it counts.</p></div>
+  <div class="filters" id="cfilters"><button data-f="flagged" aria-pressed="true">Applies</button><button data-f="all" aria-pressed="false">All candidates</button></div></div>
+<div class="card sumbar" id="sumbar"></div>
+<div id="cvelist"></div>
+<div class="card" style="margin-top:16px"><h3 style="font-size:16px;margin-bottom:6px">Exposures (misconfigurations)</h3><div id="expolist"></div></div>
+</section>
+
+<section id="vendors" class="view" hidden>
+<div class="vh"><div><h2>Third parties</h2><p>Vendors found from CNAME records, mail and SPF records, nameservers and the scripts each page loads. Risk reflects how critical the vendor is and how many assets depend on it.</p></div></div>
+<div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Vendor</th><th>Category</th><th>How it connects</th><th>Assets</th><th>Risk</th><th></th></tr></thead><tbody id="vtbody"></tbody></table></div>
+</section>
+
+<section id="graph" class="view" hidden>
+<style>
+.gwrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}@media(max-width:1000px){.gwrap{grid-template-columns:1fr}}
+.gcanvas{overflow:auto;max-height:78vh;padding:4px}.gcanvas svg{display:block;min-width:860px;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);padding:8px 8px 4px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1.5px solid}
+.side h3{font-size:15px;margin:0 0 8px}.side .lst{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.side .it{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;font-size:13.5px}
+.side .it:hover{border-color:var(--teal)}.side .it[aria-pressed="true"]{border-color:var(--orange);background:var(--orange-soft)}
+.gmsg{margin-top:8px;border-radius:8px;padding:10px 12px;font-size:13.5px;background:#EEF2F1}.gmsg.warn{background:var(--orange-soft)}
+.gn{cursor:pointer}.gn rect{stroke-width:1.5}.gn text{font-family:var(--sans);font-size:12px;pointer-events:none;fill:var(--ink)}.gn:hover rect{stroke-width:2.5}
+.n-asset rect{fill:#fff;stroke:var(--teal)}.n-shadow rect{fill:var(--orange-soft);stroke:var(--orange);stroke-dasharray:5 3}
+.n-vendor rect{fill:var(--amber-soft);stroke:var(--amber)}.n-tech rect{fill:#EEF2F1;stroke:#7B8794}.n-cve rect{fill:var(--red-soft);stroke:var(--red)}
+.n-jewel rect{fill:var(--navy);stroke:var(--navy)}.n-jewel text{fill:#fff;font-weight:600}.n-cve text,.n-tech text{font-family:var(--mono);font-size:11px}
+.ed{fill:none;stroke:#9AA6B2;stroke-width:1.4}.ed.inf{stroke-dasharray:6 4}.edhit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+.gdim .gn,.gdim .ed{opacity:.2}.gdim .gn.on,.gdim .ed.on{opacity:1}.ed.on{stroke:var(--orange);stroke-width:3}.gn.on rect{stroke:var(--orange);stroke-width:3}
+.col-h{font-family:var(--sans);font-size:11px;fill:#586577;letter-spacing:.08em}
+</style>
+<div class="vh"><div><h2>Attack surface graph</h2><p>Every node and edge carries evidence. Solid lines are observed; dashed lines are inferred. Click anything to open its evidence.</p></div></div>
+<div class="gwrap">
+  <div class="card" style="padding:8px">
+    <div class="gcanvas"><svg id="gsvg" role="group" aria-label="Attack surface graph"></svg></div>
+    <div class="legend"><span><i style="background:#fff;border-color:var(--teal)"></i>Known asset</span><span><i style="background:var(--orange-soft);border-color:var(--orange);border-style:dashed"></i>Shadow asset</span><span><i style="background:var(--amber-soft);border-color:var(--amber)"></i>Third party</span><span><i style="background:#EEF2F1;border-color:#7B8794"></i>Technology</span><span><i style="background:var(--red-soft);border-color:var(--red)"></i>CVE that applies</span><span><i style="background:var(--navy);border-color:var(--navy)"></i>Crown jewel</span></div>
+    <div class="gmsg" id="gmsg">Select an attack path or simulate a vendor compromise.</div>
+  </div>
+  <div class="side"><h3>Attack paths</h3><div class="lst" id="pathlist"></div>
+    <h3>Simulate a vendor compromise</h3><div class="lst" id="vendlist"></div>
+    <p class="note">Blast radius follows the attack graph from the vendor to every asset and crown jewel it can reach.</p></div>
+</div>
+</section>
+
+<section id="remediation" class="view" hidden>
+<style>
+.rgrid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}@media(max-width:900px){.rgrid{grid-template-columns:1fr}}
+.fix{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.fix:first-of-type{border-top:0}.fix input{margin-top:4px;width:17px;height:17px;accent-color:var(--teal)}.fix .br{color:var(--muted);font-size:13px}
+.risk{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.risk .big{font-size:44px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.risk .big.after{color:var(--teal)}.risk .arrow{font-size:26px;color:var(--muted)}
+.pl{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px}.pl:first-child{border-top:0}
+.pl.cut{color:var(--muted);text-decoration:line-through}.pl .pp{font-variant-numeric:tabular-nums}
+.chart text{font-family:var(--sans);font-size:11.5px;fill:var(--muted)}.chart .ax{stroke:#9AA6B2}.chart .gr{stroke:#E2E8EA}
+.chart .ln{fill:none;stroke:var(--teal);stroke-width:2.5}.chart .pt{fill:var(--teal);stroke:#fff;stroke-width:2}.chart .lb{fill:var(--ink);font-weight:600}
+</style>
+<div class="vh"><div><h2>Remediation lab</h2><p>Tick fixes to see which attack paths they cut. Each fix has an effort cost; the optimiser picks the cheapest set that removes the most modelled risk.</p></div>
+  <div style="display:flex;gap:8px"><button class="btn" id="applyplan">Apply recommended plan</button><button class="btn ghost" id="clearfix">Clear</button></div></div>
+<div class="rgrid">
+  <div class="card"><h3 style="font-size:16px;margin-bottom:6px">Candidate fixes</h3><div id="fixlist"></div></div>
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <div class="card"><h3 style="font-size:16px;margin-bottom:10px" id="riskh">Modelled risk to crown jewels</h3>
+      <div class="risk"><span class="big" id="rbefore"></span><span class="arrow" aria-hidden="true">→</span><span class="big after" id="rafter"></span></div>
+      <p class="note" id="rnote" style="margin:6px 0 12px"></p><div id="rpaths"></div></div>
+    <div class="card"><h3 style="font-size:16px;margin-bottom:4px">Recommended plan: effort vs risk removed</h3>
+      <p class="note" style="margin:0 0 6px">Greedy weighted set cover: the most risk removed per unit of effort at each step.</p>
+      <svg class="chart" id="pareto" viewBox="0 0 520 260" role="img" aria-label="Cumulative effort against share of modelled risk removed"></svg></div>
+  </div>
+</div>
+</section>
+
+<section id="benchmark" class="view" hidden>
+<style>
+.bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:16px}
+.bm .n{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}.bm .l{color:var(--muted);font-size:13px;margin-top:4px}
+.bm .k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--teal);font-weight:600;margin-bottom:4px}
+.cmp{display:grid;grid-template-columns:130px 1fr 60px;gap:10px;align-items:center;font-size:14px;margin:8px 0}
+.cmp .b{height:16px;border-radius:4px;background:#E2E8EA;overflow:hidden}.cmp .b i{display:block;height:100%}
+</style>
+<div class="vh"><div><h2>Benchmark</h2><p id="bmsub">Measured against the Acme Lab ground truth.</p></div></div>
+<div class="bgrid" id="bmtiles"></div>
+<div class="two">
+  <div class="card"><h3 style="font-size:16px;margin-bottom:8px">CVE mapping: version matching vs TRACE</h3><div id="bmcve"></div></div>
+  <div class="card"><h3 style="font-size:16px;margin-bottom:8px">Details</h3><div class="tw"><table><tbody id="bmtable"></tbody></table></div></div>
+</div>
+<p class="note" id="bmcaveat" style="margin-top:12px"></p>
+</section>
+</main>
+
+<style>
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(14,26,43,.12);z-index:20;display:flex;flex-direction:column}
+.drawer[hidden]{display:none}.dh{display:flex;justify-content:space-between;gap:12px;align-items:start;padding:16px 18px;border-bottom:1px solid var(--line)}
+.dh h3{font-size:17px;word-break:break-word}.dh .sub{color:var(--muted);font-size:13px;margin-top:2px}
+.dh button{background:none;border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}.db{padding:16px 18px;overflow-y:auto}
+.db h4{margin:18px 0 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.db h4:first-child{margin-top:0}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0}
+.evi{border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:#F8FAF9}
+.evi .s{font-size:12px;font-weight:600;color:var(--teal);text-transform:uppercase;letter-spacing:.04em}.evi .r{font-family:var(--mono);font-size:12.5px;word-break:break-word;margin-top:2px}
+.evi .t{color:var(--muted);font-size:12px;margin-top:3px}.ft{display:grid;grid-template-columns:1fr 80px 46px;gap:8px;align-items:center;font-size:13px;margin:5px 0}.ft .bar{width:100%;margin:0}
+.fbtns{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}.fbmsg{font-size:13px;color:var(--teal);margin-top:8px}
+.foot{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);font-size:12.5px}
+</style>
+<aside class="drawer" id="drawer" aria-label="Evidence" hidden>
+  <div class="dh"><div><h3 id="dtitle"></h3><div class="sub" id="dsub"></div></div><button id="dclose" aria-label="Close evidence panel">Close</button></div>
+  <div class="db" id="dbody"></div>
+</aside>
+<div class="foot" id="foot"></div>
+
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)},$$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function pct(n){return Math.round(n*100)+'%'}
+function short(h){return String(h).replace(/\.acme-lab\.example$/,'')}
+var API=true, R=null, BM=null, SCANS=[], STATIC_BASE='snapshot/';
+
+/* ---------- data access: live API, or a static snapshot when hosted without a backend ---------- */
+function getJSON(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+function postJSON(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||r.status);return j})})}
+function loadScans(){return getJSON('api/scans').then(function(s){API=true;return s}).catch(function(){API=false;return getJSON(STATIC_BASE+'scans.json')})}
+function loadScan(id){return API?getJSON('api/scans/'+id):getJSON(STATIC_BASE+id+'.json')}
+function loadBench(){return (API?getJSON('api/benchmark'):getJSON(STATIC_BASE+'benchmark.json')).catch(function(){return null})}
+
+function chip(t,c){return '<span class="chip '+c+'">'+esc(t)+'</span>'}
+function envChip(e){return chip(e,{Production:'c-teal',UAT:'c-orange',Development:'c-orange',QA:'c-amber',Testing:'c-amber',Sandbox:'c-amber'}[e]||'c-grey')}
+function verdictChip(v){return chip(v,{Applicable:'c-red',Likely:'c-amber','Not applicable':'c-green',Unknown:'c-grey'}[v])}
+function riskChip(r){return chip(r,{Low:'c-green',Medium:'c-amber',High:'c-red',Critical:'c-red'}[r]||'c-grey')}
+function barHtml(v){return '<span class="bar"><i style="width:'+Math.round(v*100)+'%"></i></span>'}
+function asset(h){return R.assets.filter(function(a){return a.host===h})[0]}
+
+/* ---------- drawer ---------- */
+var fbTarget=null;
+function openDrawer(o){
+  $('#dtitle').textContent=o.title;$('#dsub').textContent=o.sub||'';var h='';
+  if(o.rows)h+='<dl class="kv">'+o.rows.map(function(r){return '<dt>'+esc(r[0])+'</dt><dd>'+r[1]+'</dd>'}).join('')+'</dl>';
+  if(o.html)h+=o.html;
+  if(o.text)h+='<h4>Note</h4><p style="margin:0">'+esc(o.text)+'</p>';
+  if(o.ev&&o.ev.length)h+='<h4>Evidence</h4>'+o.ev.map(function(e){return '<div class="evi"><div class="s">'+esc(String(e.source).replace(/_/g,' '))+'</div><div class="r">'+esc(e.raw)+'</div><div class="t">Observed '+esc(e.observed_at)+'</div></div>'}).join('');
+  if(o.feedback){fbTarget=o.feedback;h+='<h4>Analyst feedback</h4><div class="fbtns"><button class="btn" data-fb="confirm">Confirm</button><button class="btn ghost" data-fb="reject">Reject</button></div><div class="fbmsg" id="fbmsg"></div><p class="note">Feedback is stored as a label to retrain attribution and recalibrate confidence.</p>'}
+  if(o.btns)h+='<div class="fbtns">'+o.btns+'</div>';
+  $('#dbody').innerHTML=h;$('#drawer').hidden=false;
+  $$('[data-fb]').forEach(function(b){b.addEventListener('click',function(){var lab=b.getAttribute('data-fb');
+    if(!API){$('#fbmsg').textContent='Static demo: feedback is saved only when TRACE runs with its API.';return}
+    postJSON('api/feedback',{scan_id:R.scan_id,target:fbTarget,label:lab}).then(function(){$('#fbmsg').textContent='Saved: '+lab+'ed. It will be used at the next model refit.'}).catch(function(e){$('#fbmsg').textContent='Could not save: '+e.message})})});
+  if(o.after)o.after();
+}
+function closeDrawer(){$('#drawer').hidden=true}
+$('#dclose').addEventListener('click',closeDrawer);document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDrawer()});
+
+function assetDrawer(h){var a=asset(h);if(!a)return;
+  var feats='';
+  if(a.reasons&&a.reasons.length){var mx=Math.max.apply(null,a.reasons.map(function(r){return r[1]}))||1;
+    feats='<h4>Why TRACE believes this is ours (SHAP)</h4>'+a.reasons.map(function(r){return '<div class="ft"><span>'+esc(r[0])+'</span><span class="bar"><i style="width:'+Math.round(r[1]/mx*100)+'%"></i></span><span class="mono">+'+r[1].toFixed(2)+'</span></div>'}).join('');
+    if(a.against&&a.against.length)feats+='<p class="note" style="margin:6px 0 0">Against: '+a.against.map(function(r){return esc(r[0])}).join(', ')+'</p>'}
+  var votes=Object.keys(a.labelling_votes||{}).map(function(k){return k.replace('LF_','')+' '+(a.labelling_votes[k]>0?'+':'−')}).join(', ');
+  openDrawer({title:a.host,sub:a.known?'In the customer inventory':'Shadow asset: not in the customer inventory',
+    rows:[['Ownership',pct(a.confidence)+' calibrated'+(a.known?' (seed)':'')],['Environment',envChip(a.environment)+' '+pct(a.env_confidence)],['Environment cues',esc((a.env_cues||[]).join('; '))],
+      ['Technology',esc((a.technologies||[]).join(', ')||'None detected')],['Found by',esc((a.sources||[]).join(', '))]]
+      .concat(a.prod_twin?[['Prod Twin','Copy of '+esc(a.prod_twin.twin_of)+' ('+pct(a.prod_twin.similarity)+' page similarity)']]:[])
+      .concat(votes?[['Weak-label votes',esc(votes)]]:[]),
+    html:feats,ev:a.evidence,feedback:a.known?null:a.host})}
+
+/* ---------- overview ---------- */
+function edgeLabel(e){var k=e[2];if(k.indexOf('@')<0)return k;var t=k.split('@')[0];return t}
+function pathName(p){var first=p.edges[0];var k=first[2],out=[];
+  p.edges.forEach(function(e){var k=e[2];
+    if(e[0]==='internet'&&k.indexOf('compromise@')===0)out.push(k.slice(11)+' compromised');
+    else if(e[0]==='internet'){var f=R.findings.filter(function(x){return x.key===k})[0];out.push((f?f.title:k)+' on '+short(e[1]))}
+    else if(k.indexOf('script@')===0)out.push('script runs on '+short(e[1]));
+    else if(k.indexOf('cdn@')===0)out.push('CDN serves '+short(e[1]));
+    else if(k.indexOf('cookie@')===0)out.push('cookies reach '+short(e[1]));
+    else if(e[1].indexOf('jewel:')===0)out.push((k.indexOf('serves@')===0?'tagged dependency':k.indexOf('leak@')===0?'leaked connection detail':'shared backend')+' to '+jewelName(e[1]))});
+  return out}
+function jewelName(id){var j=(R.jewels||[]).filter(function(x){return x.id===id})[0];return j?j.name.toLowerCase():id}
+function attack(p){var e=p.edges[0][2];if(e.indexOf('compromise@')===0)return 'T1195 Supply Chain Compromise';if(e.indexOf('takeover@')===0)return 'T1584 Compromise Infrastructure';return 'T1190 Exploit Public-Facing Application'}
+function renderOverview(){var s=R.summary;
+  $('#kpis').innerHTML=[
+    ['Assets',s.assets,s.predicted_hosts+' found by prediction',''],['Shadow assets',s.shadow_assets,'not in the inventory','hot'],
+    ['Non-production',s.non_production,'reachable from the internet',''],['APIs',s.apis,s.shadow_apis+' shadow',''],
+    ['Third parties',s.third_parties,(R.takeovers.length||0)+' takeover path'+(R.takeovers.length===1?'':'s'),''],
+    ['CVEs that apply',s.cve_flagged+' of '+s.cve_candidates,s.cve_ruled_out+' ruled out by evidence',''],
+    ['Modelled jewel risk',pct(s.jewel_risk),s.attack_paths+' attack paths','hot']
+  ].map(function(k){return '<div class="card kpi '+k[3]+'"><div class="n">'+k[1]+'</div><div class="l">'+k[0]+' · '+k[2]+'</div></div>'}).join('');
+  $('#pathsh').textContent='Top attack paths to the '+((R.jewels[0]||{}).name||'crown jewel').toLowerCase();
+  $('#stories').innerHTML=R.paths.slice(0,4).map(function(p,i){return '<button class="story" data-i="'+i+'"><div class="t"><span>'+esc(pathName(p).join(' → '))+'</span><span class="p">'+pct(p.p)+'</span></div><div class="s">'+attack(p)+'</div></button>'}).join('');
+  $$('#stories .story').forEach(function(b){b.addEventListener('click',function(){show('graph');selectPath(+b.getAttribute('data-i'))})});
+  var ch=R.changes||[];
+  $('#feed').innerHTML=ch.length?ch.map(function(c){var col={high:'c-red',medium:'c-amber',low:'c-teal',info:'c-grey'}[c.severity];return '<li><span>'+chip(c.severity,col)+'</span><span>'+esc(c.detail)+'</span></li>'}).join(''):'<li><span>'+chip('baseline','c-grey')+'</span><span>This is the first scan. Run the next scan to see change detection.</span></li>'}
+
+/* ---------- assets ---------- */
+var afilter='all';
+function renderAssets(){var list=R.assets.filter(function(a){return afilter==='all'||(afilter==='shadow'&&a.shadow)||(afilter==='nonprod'&&a.environment!=='Production')||(afilter==='predicted'&&a.predicted)});
+  $('#atbody').innerHTML=list.map(function(a){var fl=[];if(a.prod_twin)fl.push(chip('Prod Twin','c-red'));if(a.predicted)fl.push(chip('Predicted','c-teal'));
+    if((R.takeovers||[]).some(function(t){return t.host===a.host}))fl.push(chip('Takeover','c-red'));
+    return '<tr class="row" tabindex="0" data-a="'+esc(a.host)+'"><td><span class="host">'+esc(a.host)+'</span></td><td>'+envChip(a.environment)+'</td><td>'+(a.known?chip('Known','c-grey'):chip('Shadow','c-orange'))+'</td><td>'+barHtml(a.confidence)+'<span class="mono">'+pct(a.confidence)+'</span></td><td>'+esc((a.technologies||[]).slice(0,2).join(', '))+'</td><td>'+fl.join(' ')+'</td></tr>'}).join('');
+  $$('#atbody tr').forEach(function(r){var h=r.getAttribute('data-a');r.addEventListener('click',function(){assetDrawer(h)});r.addEventListener('keydown',function(e){if(e.key==='Enter')assetDrawer(h)})});
+  var L=R.lookalikes||[];
+  $('#lookalikes').innerHTML='<h3 style="font-size:16px;margin-bottom:6px">Rejected candidates that imitate the organisation</h3>'+(L.length?L.map(function(l){return '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0"><span class="mono">'+esc(l.host)+'</span><span>'+chip('Possible phishing look-alike','c-red')+'</span></div><p class="note" style="margin:0">'+esc(l.why)+'. Not attributed (it fails the analytics, registrant and network checks).</p>'}).join(''):'<p class="note">None found.</p>')}
+$$('#afilters button').forEach(function(b){b.addEventListener('click',function(){afilter=b.getAttribute('data-f');$$('#afilters button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});renderAssets()})});
+
+/* ---------- apis ---------- */
+function renderApis(){$('#apitbody').innerHTML=R.apis.map(function(a,i){return '<tr class="row" tabindex="0" data-i="'+i+'"><td><span class="mono">'+esc(a.endpoint.replace('https://',''))+'</span></td><td>'+chip(a.type,'c-grey')+'</td><td>'+esc(a.version)+'</td><td>'+esc(a.auth)+'</td><td>'+(a.documented?chip('Documented','c-green'):chip('Shadow API','c-orange'))+'</td><td>'+esc(a.exposure)+'</td><td>'+riskChip(a.risk)+'</td></tr>'}).join('');
+  $$('#apitbody tr').forEach(function(r){var a=R.apis[+r.getAttribute('data-i')];r.addEventListener('click',function(){openDrawer({title:a.endpoint,sub:a.type+' API',rows:[['Documented',a.documented?'Yes':'No (shadow API)'],['Auth',esc(a.auth)],['Version',esc(a.version)],['Exposure',esc(a.exposure)],['Risk',riskChip(a.risk)],['Found by',esc(a.sources.join(', '))]],ev:a.evidence})})})}
+
+/* ---------- vulnerabilities ---------- */
+var cfilter='flagged';
+var FL={E:'Exposure',A:'Asset criticality',S:'Severity',X:'Exploitability (EPSS / KEV)',B:'Business importance',C:'Calibrated confidence'};
+function factorsHtml(f){return Object.keys(FL).map(function(k){return '<div class="fac"><span>'+FL[k]+'</span><span class="bar"><i style="width:'+Math.round(f.factors[k]*100)+'%"></i></span><span class="mono">'+f.factors[k].toFixed(2)+'</span></div>'}).join('')+'<p style="margin:8px 0 0;font-weight:600">Risk score: '+Math.round(f.risk*100)+' / 100</p>'}
+function renderFindings(){var c=R.cves,cnt={Applicable:0,Likely:0,'Not applicable':0,Unknown:0};c.forEach(function(x){cnt[x.verdict]++});
+  $('#sumbar').innerHTML='<span class="big">'+R.summary.naive_matches+' version matches</span><span class="arrow" aria-hidden="true">→</span><span class="big" style="color:var(--red)">'+(cnt.Applicable+cnt.Likely)+' apply</span>'+chip(cnt.Applicable+' applicable','c-red')+chip(cnt.Likely+' likely','c-amber')+chip(cnt['Not applicable']+' ruled out by evidence','c-green')+(cnt.Unknown?chip(cnt.Unknown+' unknown','c-grey'):'');
+  var sym={met:'Met',refuted:'Refuted',unknown:'Unknown'},cl={met:'c-red',refuted:'c-green',unknown:'c-grey'};
+  var list=c.filter(function(x){return cfilter==='all'||x.verdict==='Applicable'||x.verdict==='Likely'});
+  $('#cvelist').innerHTML=list.map(function(x,i){var f=R.findings.filter(function(y){return y.key===x.key})[0];
+    var pre=x.preconditions.map(function(p){return '<li><span>'+chip(sym[p.status],x.verdict==='Not applicable'&&p.status==='met'?'c-grey':cl[p.status])+'</span><span>'+esc(p.text)+(p.required?'':' <span class="note">(optional)</span>')+'<span class="ev">'+esc(p.evidence)+'</span></span></li>'}).join('');
+    return '<details class="cve"'+(i===0?' open':'')+'><summary><div><div class="cid">'+x.cve+'</div><div class="cprod">'+esc(x.product_name+' '+(x.version||'(version unknown)'))+' on '+esc(x.host)+'</div></div><div class="badges">'+chip('CVSS '+x.cvss.toFixed(1),'c-grey')+chip('EPSS '+x.epss.toFixed(2),'c-grey')+(x.kev?chip('CISA KEV','c-red'):'')+verdictChip(x.verdict)+chip(pct(x.confidence)+' confidence','c-grey')+'</div></summary><div class="cbody"><div><h4>Preconditions checked against evidence</h4><ul class="pre">'+pre+'</ul>'+(x.evidence_gap?'<div class="gap">'+esc(x.evidence_gap)+'</div>':'')+'<p class="note" style="margin:10px 0 0">Fix: '+esc(x.fix)+'</p></div><div><h4>Risk factors</h4>'+(f?factorsHtml(f):'<p class="note" style="margin:0">Not scored: '+(x.verdict==='Not applicable'?'the evidence rules this CVE out.':'needs more evidence.')+'</p>')+'</div></div></details>'}).join('');
+  var ex=R.findings.filter(function(f){return f.kind!=='cve'});
+  $('#expolist').innerHTML=ex.map(function(f,i){return '<div class="expo"><div><b>'+esc(f.title)+'</b><div class="note">'+esc(f.host)+'</div></div><div><button class="btn ghost" data-x="'+i+'">Risk '+Math.round(f.risk*100)+'</button></div></div>'}).join('');
+  $$('#expolist [data-x]').forEach(function(b){var f=ex[+b.getAttribute('data-x')];var e=(R.exposures||[]).filter(function(x){return x.key===f.key})[0];b.addEventListener('click',function(){openDrawer({title:f.title,sub:f.host,html:'<h4>Risk factors</h4>'+factorsHtml(f),ev:e?e.evidence:[]})})})}
+$$('#cfilters button').forEach(function(b){b.addEventListener('click',function(){cfilter=b.getAttribute('data-f');$$('#cfilters button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});renderFindings()})});
+
+/* ---------- vendors ---------- */
+function renderVendors(){$('#vtbody').innerHTML=R.third_parties.map(function(v,i){return '<tr class="row" tabindex="0" data-i="'+i+'"><td><b>'+esc(v.name)+'</b>'+(v.unpinned_scripts?' '+chip('No SRI','c-amber'):'')+'</td><td>'+esc(v.category)+'</td><td>'+esc(v.relations.join(', ').replace(/_/g,' '))+'</td><td>'+(v.assets.length||'Domain-wide')+'</td><td>'+riskChip(v.risk)+'</td><td><button class="btn ghost" data-sim="'+esc(v.name)+'">Blast radius</button></td></tr>'}).join('');
+  $$('#vtbody tr').forEach(function(r){var v=R.third_parties[+r.getAttribute('data-i')];r.addEventListener('click',function(e){if(e.target.getAttribute('data-sim'))return;openDrawer({title:v.name,sub:v.category,rows:[['Risk',riskChip(v.risk)+' '+v.risk_score.toFixed(2)],['Connects via',esc(v.relations.join(', ').replace(/_/g,' '))],['Assets',esc(v.assets.join(', ')||'Domain-wide (mail or DNS)')]],ev:v.evidence})})});
+  $$('#vtbody [data-sim]').forEach(function(b){b.addEventListener('click',function(){show('graph');selectVendor(b.getAttribute('data-sim'))})})}
+
+/* ---------- graph ---------- */
+var NODES={},EDGES=[],hl=null;
+function buildGraph(){NODES={};EDGES=[];
+  var flagged=R.cves.filter(function(c){return c.verdict==='Applicable'||c.verdict==='Likely'});
+  var vend=R.third_parties.filter(function(v){return v.assets.length});
+  var jew=R.jewels||[];
+  var col={vendor:[],asset:[],tech:[],cve:[],jewel:[]};
+  vend.forEach(function(v){NODES['vendor:'+v.name]={id:'vendor:'+v.name,kind:'vendor',label:v.name,v:v};col.vendor.push('vendor:'+v.name)});
+  var order=R.assets.slice().sort(function(a,b){return (a.environment==='Production')-(b.environment==='Production')||a.host.localeCompare(b.host)});
+  order.forEach(function(a){NODES[a.host]={id:a.host,kind:a.known?'asset':'shadow',label:short(a.host),a:a};col.asset.push(a.host)});
+  flagged.forEach(function(c){var tk='tech:'+c.host+':'+c.product;if(!NODES[tk]){NODES[tk]={id:tk,kind:'tech',label:c.product_name+' '+(c.version||''),host:c.host,c:c};col.tech.push(tk)}
+    var ck='cve:'+c.key;NODES[ck]={id:ck,kind:'cve',label:c.cve,c:c};col.cve.push(ck);
+    EDGES.push({s:c.host,d:tk,status:'observed',type:'runs',conf:R.technologies.filter(function(t){return t.host===c.host&&t.product===c.product})[0].confidence,ev:R.technologies.filter(function(t){return t.host===c.host&&t.product===c.product})[0].evidence,key:'runs@'+tk});
+    EDGES.push({s:tk,d:ck,status:c.verdict==='Applicable'?'observed':'inferred',type:'affected_by',conf:c.confidence,ev:c.preconditions.map(function(p){return {source:'precondition: '+p.status,raw:p.text+' — '+p.evidence,observed_at:R.observed_at}}),key:'aff@'+ck})});
+  jew.forEach(function(j){NODES[j.id]={id:j.id,kind:'jewel',label:j.name,j:j};col.jewel.push(j.id)});
+  R.vendor_links.forEach(function(l){if(NODES['vendor:'+l.vendor]&&NODES[l.host])EDGES.push({s:'vendor:'+l.vendor,d:l.host,status:'observed',type:l.relation,conf:l.confidence,ev:l.evidence,key:(l.relation==='loads_script_from'?'script@':'cdn@')+l.vendor+'>'+l.host})});
+  R.attack_graph.edges.forEach(function(e){if(e.dst.indexOf('jewel:')===0||e.kind==='shares_cookie_scope')EDGES.push({s:e.src,d:e.dst,status:e.status||'inferred',type:e.kind,conf:e.q,ev:[{source:e.kind.replace(/_/g,' '),raw:e.title,observed_at:R.observed_at}],key:e.key})});
+  var X={vendor:95,asset:345,tech:600,cve:800,jewel:990},W={vendor:150,asset:200,shadow:200,tech:170,cve:150,jewel:160},GAP=34,top=60;
+  var rows=Math.max(col.asset.length,col.vendor.length,col.tech.length);
+  var Hh=top+rows*GAP+30;
+  function place(list,x,spread){var n=list.length,step=spread?Math.max(GAP,(rows*GAP)/(n||1)):GAP,off=spread?top+step/2-GAP/2:top;list.forEach(function(id,i){NODES[id].x=x;NODES[id].y=off+i*step+GAP/2})}
+  place(col.asset,X.asset,false);place(col.vendor,X.vendor,true);
+  col.tech.forEach(function(id){NODES[id].x=X.tech;NODES[id].y=NODES[NODES[id].host].y});
+  col.cve.forEach(function(id,i){var t=NODES['tech:'+NODES[id].c.host+':'+NODES[id].c.product];var same=col.cve.filter(function(o){return NODES[o].c.host===NODES[id].c.host&&NODES[o].c.product===NODES[id].c.product});NODES[id].x=X.cve;NODES[id].y=t.y+(same.indexOf(id)-(same.length-1)/2)*GAP*0.9});
+  col.jewel.forEach(function(id,i){NODES[id].x=X.jewel;NODES[id].y=top+rows*GAP/2});
+  Object.keys(NODES).forEach(function(k){NODES[k].w=W[NODES[k].kind];NODES[k].h=NODES[k].kind==='jewel'?56:26});
+  return {h:Hh}}
+function epath(e){var a=NODES[e.s],b=NODES[e.d];if(!a||!b)return '';
+  if(a.x===b.x){var x=a.x+a.w/2;return 'M'+x+' '+a.y+' C'+(x+60)+' '+a.y+' '+(x+60)+' '+b.y+' '+x+' '+b.y}
+  var x1=a.x+a.w/2,y1=a.y,x2=b.x-b.w/2,y2=b.y,dx=(x2-x1)*.5;return 'M'+x1+' '+y1+' C'+(x1+dx)+' '+y1+' '+(x2-dx)+' '+y2+' '+x2+' '+y2}
+function renderGraph(){var g=buildGraph(),svg=$('#gsvg');svg.setAttribute('viewBox','0 0 1090 '+g.h);
+  var h='<text class="col-h" x="95" y="30" text-anchor="middle">THIRD PARTIES</text><text class="col-h" x="345" y="30" text-anchor="middle">ASSETS</text><text class="col-h" x="600" y="30" text-anchor="middle">TECHNOLOGY</text><text class="col-h" x="800" y="30" text-anchor="middle">CVES THAT APPLY</text><text class="col-h" x="990" y="30" text-anchor="middle">CROWN JEWEL</text>';
+  h+=EDGES.map(function(e,i){var d=epath(e);return d?'<g><path class="ed'+(e.status==='inferred'?' inf':'')+'" data-e="'+esc(e.key)+'" d="'+d+'"/><path class="edhit" data-i="'+i+'" d="'+d+'"><title>'+esc(e.type)+' ('+e.status+')</title></path></g>':''}).join('');
+  h+=Object.keys(NODES).map(function(id){var n=NODES[id];var lab=n.label.length>26?n.label.slice(0,25)+'…':n.label;
+    return '<g class="gn n-'+n.kind+'" data-n="'+esc(id)+'" tabindex="0" role="button" aria-label="'+esc(n.label)+'"><rect x="'+(n.x-n.w/2)+'" y="'+(n.y-n.h/2)+'" width="'+n.w+'" height="'+n.h+'" rx="7"/><text x="'+n.x+'" y="'+(n.y+4)+'" text-anchor="middle">'+esc(lab)+'</text></g>'}).join('');
+  svg.innerHTML=h;
+  $$('#gsvg .gn').forEach(function(el){var id=el.getAttribute('data-n');el.addEventListener('click',function(){nodeDrawer(id)});el.addEventListener('keydown',function(e){if(e.key==='Enter')nodeDrawer(id)})});
+  $$('#gsvg .edhit').forEach(function(p){var e=EDGES[+p.getAttribute('data-i')];p.addEventListener('click',function(){openDrawer({title:NODES[e.s].label+' → '+NODES[e.d].label,sub:'Relationship: '+e.type.replace(/_/g,' '),rows:[['Status',e.status==='observed'?chip('Observed','c-teal'):chip('Inferred','c-orange')],['Confidence',pct(e.conf)]],ev:e.ev,text:e.status==='inferred'?'Inferred from indirect signals. An analyst can confirm or reject it.':''})})});
+  renderSide();paint()}
+function nodeDrawer(id){var n=NODES[id];
+  if(n.a){assetDrawer(id);return}
+  if(n.v){var v=n.v;openDrawer({title:v.name,sub:v.category,rows:[['Risk',riskChip(v.risk)],['Assets',esc(v.assets.join(', '))]],ev:v.evidence,btns:'<button class="btn" id="dsim">Simulate compromise</button>',after:function(){$('#dsim').addEventListener('click',function(){closeDrawer();selectVendor(v.name)})}});return}
+  if(n.kind==='cve'){var c=n.c;openDrawer({title:c.cve,sub:c.product_name+' '+(c.version||'')+' on '+c.host,rows:[['Verdict',verdictChip(c.verdict)],['Confidence',pct(c.confidence)],['CVSS / EPSS',c.cvss.toFixed(1)+' / '+c.epss.toFixed(2)+(c.kev?' · CISA KEV':'')]],text:c.summary,ev:c.preconditions.map(function(p){return {source:p.status+': '+p.text,raw:p.evidence,observed_at:R.observed_at}})});return}
+  if(n.kind==='tech'){var t=R.technologies.filter(function(x){return x.host===n.host&&x.product===n.c.product})[0];openDrawer({title:t.name+' '+(t.version||''),sub:'on '+t.host,rows:[['CPE',esc(t.cpe||'n/a')],['Confidence',pct(t.confidence)],['Distribution',esc(t.distro||'Not visible')]],ev:t.evidence});return}
+  if(n.j){openDrawer({title:n.j.name,sub:'Crown jewel',rows:[['Modelled risk',pct(n.j.risk)]],text:'Analysts tag crown jewels and the services that reach them in the scope file. Attack paths are measured against these assets.'})}}
+function setMsg(t,w){var m=$('#gmsg');m.textContent=t;m.classList.toggle('warn',!!w)}
+function renderSide(){
+  $('#pathlist').innerHTML=R.paths.slice(0,8).map(function(p,i){var nm=pathName(p);return '<button class="it" data-p="'+i+'" aria-pressed="false"><span>'+esc(nm.slice(0,2).join(' → '))+'</span><span class="mono">'+pct(p.p)+'</span></button>'}).join('');
+  $$('#pathlist .it').forEach(function(b){b.addEventListener('click',function(){selectPath(+b.getAttribute('data-p'),true)})});
+  $('#vendlist').innerHTML=R.third_parties.filter(function(v){return v.assets.length}).map(function(v){return '<button class="it" data-v="'+esc(v.name)+'" aria-pressed="false"><span>'+esc(v.name)+'</span>'+riskChip(v.risk)+'</button>'}).join('');
+  $$('#vendlist .it').forEach(function(b){b.addEventListener('click',function(){selectVendor(b.getAttribute('data-v'),true)})})}
+function paint(){var svg=$('#gsvg');svg.classList.toggle('gdim',!!hl);
+  $$('#gsvg .gn').forEach(function(g){g.classList.toggle('on',!!(hl&&hl.nodes[g.getAttribute('data-n')]))});
+  $$('#gsvg .ed').forEach(function(p){p.classList.toggle('on',!!(hl&&hl.edges[p.getAttribute('data-e')]))})}
+function press(sel,attr,val){$$(sel).forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute(attr)===String(val))})}
+function hlFromEdges(edges){var o={id:null,nodes:{},edges:{}};
+  edges.forEach(function(e){var k=e[2];
+    if(e[0]==='internet'&&k.indexOf('compromise@')<0){o.nodes[e[1]]=1;var c=R.cves.filter(function(x){return x.key===k})[0];if(c){var tk='tech:'+c.host+':'+c.product;o.nodes[tk]=1;o.nodes['cve:'+k]=1;o.edges['runs@'+tk]=1;o.edges['aff@cve:'+k]=1}}
+    else if(e[0]==='internet'){o.nodes[e[1]]=1}
+    else{o.nodes[e[0]]=1;o.nodes[e[1]]=1;o.edges[k]=1}});return o}
+function selectPath(i,toggle){var p=R.paths[i];if(toggle&&hl&&hl.id==='p'+i){hl=null;paint();press('#pathlist .it','data-p','');setMsg('Select an attack path or simulate a vendor compromise.');return}
+  hl=hlFromEdges(p.edges);hl.id='p'+i;paint();press('#pathlist .it','data-p',i);press('#vendlist .it','data-v','');
+  setMsg(pathName(p).join(' → ')+'. Modelled probability '+pct(p.p)+' · '+attack(p)+'.',true)}
+function selectVendor(name,toggle){if(toggle&&hl&&hl.id==='v'+name){hl=null;paint();press('#vendlist .it','data-v','');setMsg('Select an attack path or simulate a vendor compromise.');return}
+  var done=function(br){hl=hlFromEdges(br.edges);hl.id='v'+name;hl.nodes['vendor:'+name]=1;paint();press('#vendlist .it','data-v',name);press('#pathlist .it','data-p','');
+    var n=br.assets.length;setMsg('If '+name+' were compromised, '+n+' asset'+(n===1?'':'s')+' would be exposed ('+br.assets.map(short).join(', ')+')'+(br.jewels.length?' and the '+jewelName(br.jewels[0])+' is reachable.':'; no crown jewel is reachable.')+(API?' Computed by the TRACE API.':''),!!br.jewels.length)};
+  if(API)postJSON('api/simulate/compromise',{scan_id:R.scan_id,vendor:name}).then(done).catch(function(){done(localBlast(name))});else done(localBlast(name))}
+function localBlast(name){var vid='vendor:'+name,seen={},q=[vid],edges=[];seen[vid]=1;
+  while(q.length){var c=q.shift();R.attack_graph.edges.forEach(function(e){if(e.src===c){edges.push([e.src,e.dst,e.key]);if(!seen[e.dst]){seen[e.dst]=1;q.push(e.dst)}}})}
+  var ks=Object.keys(seen);return {assets:ks.filter(function(k){return k.indexOf(':')<0}),jewels:ks.filter(function(k){return k.indexOf('jewel:')===0}),edges:edges}}
+
+/* ---------- remediation ---------- */
+var applied={};
+function jr(paths){var r={};paths.forEach(function(p){r[p.jewel]=1-(1-(r[p.jewel]||0))*(1-p.p)});var s=0;Object.keys(r).forEach(function(k){s+=r[k]});return s}
+function evalLocal(){var rem={};R.fixes.forEach(function(f){if(applied[f.id])f.edges.forEach(function(e){rem[e.join('|')]=1})});
+  var live=R.all_paths.filter(function(p){return !p.edges.some(function(e){return rem[e.join('|')]})});return {before:jr(R.all_paths),after:jr(live),live:live}}
+function renderRem(){
+  var stepIdx={};R.plan.steps.forEach(function(s,i){stepIdx[s.fix]=i+1});
+  $('#fixlist').innerHTML=R.fixes.slice().sort(function(a,b){return (stepIdx[a.id]||99)-(stepIdx[b.id]||99)}).map(function(f){var id='fx-'+f.id.replace(/[^a-z0-9]/gi,'_');
+    return '<label class="fix" for="'+id+'"><input type="checkbox" id="'+id+'" data-f="'+esc(f.id)+'"'+(applied[f.id]?' checked':'')+'><span><span>'+esc(f.title)+'</span><br><span class="br">Breaks '+f.edges.length+' attack-graph edge'+(f.edges.length===1?'':'s')+(stepIdx[f.id]?' · plan step '+stepIdx[f.id]:'')+'</span></span>'+chip('Effort '+f.effort,'c-grey')+'</label>'}).join('');
+  $$('#fixlist input').forEach(function(i){i.addEventListener('change',function(){var k=i.getAttribute('data-f');if(i.checked)applied[k]=true;else delete applied[k];updateRem()})});
+  updateRem();drawPlan()}
+function updateRem(){var r=evalLocal(),eff=0;R.fixes.forEach(function(f){if(applied[f.id])eff+=f.effort});
+  $('#rbefore').textContent=pct(r.before);$('#rafter').textContent=pct(r.after);
+  var n=Object.keys(applied).length;$('#rnote').textContent=n?('Total effort '+eff+'. Cuts '+(R.all_paths.length-r.live.length)+' of '+R.all_paths.length+' attack paths and removes '+pct((r.before-r.after)/r.before)+' of the modelled risk.'):'No fixes applied yet. '+R.all_paths.length+' attack paths reach a crown jewel.';
+  var liveSet={};r.live.forEach(function(p){liveSet[JSON.stringify(p.edges)]=1});
+  $('#rpaths').innerHTML=R.all_paths.slice(0,10).map(function(p){var cut=!liveSet[JSON.stringify(p.edges)];return '<div class="pl'+(cut?' cut':'')+'"><span>'+esc(pathName(p).slice(0,2).join(' → '))+'</span><span class="pp">'+(cut?'cut':pct(p.p))+'</span></div>'}).join('');
+  if(API&&n)postJSON('api/remediation/evaluate',{scan_id:R.scan_id,fixes:Object.keys(applied)}).then(function(x){$('#rnote').textContent+=' Checked by the TRACE API: '+x.paths_cut+' paths cut.'}).catch(function(){})}
+function drawPlan(){var st=R.plan.steps,W=520,H=260,m={l:56,r:30,t:30,b:40},iw=W-m.l-m.r,ih=H-m.t-m.b;if(!st.length){$('#pareto').innerHTML='';return}
+  var maxE=st[st.length-1].cumulative_effort,X=function(v){return m.l+v/maxE*iw},Y=function(v){return m.t+ih-v*ih},h='';
+  [0,.25,.5,.75,1].forEach(function(t){h+='<line class="gr" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(t)+'" y2="'+Y(t)+'"/><text x="'+(m.l-8)+'" y="'+(Y(t)+4)+'" text-anchor="end">'+Math.round(t*100)+'%</text>'});
+  for(var e=0;e<=maxE;e+=(maxE>12?2:1))h+='<text x="'+X(e)+'" y="'+(m.t+ih+16)+'" text-anchor="middle">'+e+'</text>';
+  h+='<line class="ax" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(0)+'" y2="'+Y(0)+'"/><text x="'+(m.l+iw/2)+'" y="'+(H-4)+'" text-anchor="middle">Cumulative effort</text><text x="14" y="'+(m.t+ih/2)+'" text-anchor="middle" transform="rotate(-90 14 '+(m.t+ih/2)+')">Risk removed</text>';
+  var pts=[[0,0]].concat(st.map(function(s){return [s.cumulative_effort,s.removed_share]}));
+  h+='<path class="ln" d="'+pts.map(function(p,i){return (i?'L':'M')+X(p[0])+' '+Y(p[1])}).join('')+'"/>';
+  st.forEach(function(s,i){h+='<circle class="pt" cx="'+X(s.cumulative_effort)+'" cy="'+Y(s.removed_share)+'" r="4.5"><title>'+esc(s.title)+'</title></circle>';
+    if(i===2||i===st.length-1)h+='<text class="lb" x="'+(X(s.cumulative_effort)+(i===st.length-1?-6:8))+'" y="'+(Y(s.removed_share)+(i===st.length-1?-10:16))+'" text-anchor="'+(i===st.length-1?'end':'start')+'">'+(i+1)+' fixes, effort '+s.cumulative_effort+': '+Math.round(s.removed_share*100)+'%</text>'});
+  $('#pareto').innerHTML=h}
+$('#applyplan').addEventListener('click',function(){applied={};R.plan.steps.forEach(function(s){applied[s.fix]=true});$$('#fixlist input').forEach(function(i){i.checked=!!applied[i.getAttribute('data-f')]});updateRem()});
+$('#clearfix').addEventListener('click',function(){applied={};$$('#fixlist input').forEach(function(i){i.checked=false});updateRem()});
+
+/* ---------- benchmark ---------- */
+function renderBench(){if(!BM){$('#bmtiles').innerHTML='<div class="card empty">Run <span class="mono">python -m benchmark.run</span> to produce results.</div>';return}
+  var b=BM,d=b.discovery,a=b.attribution,c=b.cve,ca=b.calibration;
+  $('#bmsub').textContent='Measured against the Acme Lab ground truth ('+b.dataset+').';
+  $('#bmtiles').innerHTML=[
+    ['Discovery',d.found+'/'+d.owned_hosts_in_truth,'owned hosts found; '+pct(d.recall_without_prediction)+' without the predictor'],
+    ['Prediction',d.predictor_hits.length+' hidden hosts','from '+d.predictor_queries+' DNS queries'],
+    ['Attribution F1',a.f1.toFixed(2),a.decoys_rejected+'/'+a.decoys+' decoys rejected, look-alike flagged'],
+    ['Calibration error',ca.ece_raw+' → '+ca.ece_calibrated_loo,'ECE raw → calibrated (leave-one-out, n='+ca.n+')'],
+    ['Environment',pct(b.environment.accuracy),'accuracy on '+b.environment.n+' hosts'],
+    ['CVE false positives',c.naive_version_matching.fp+' → '+c.trace_reasoner.fp,pct(c.false_positive_reduction)+' fewer than version matching'],
+    ['Monitoring',b.monitoring.detected+'/'+b.monitoring.expected_changes,'planted changes detected in scan 2'],
+    ['Pipeline time',b.performance.pipeline_seconds_median+' s','median, '+b.performance.hosts_processed+' hosts']
+  ].map(function(t){return '<div class="card bm"><div class="k">'+t[0]+'</div><div class="n">'+t[1]+'</div><div class="l">'+t[2]+'</div></div>'}).join('');
+  var n=c.naive_version_matching,t=c.trace_reasoner;
+  $('#bmcve').innerHTML='<div class="cmp"><span>Version matching</span><span class="b"><i style="width:'+n.precision*100+'%;background:#9AA6B2"></i></span><span class="mono">'+n.precision.toFixed(2)+'</span></div><div class="cmp"><span>TRACE reasoner</span><span class="b"><i style="width:'+t.precision*100+'%;background:var(--teal)"></i></span><span class="mono">'+t.precision.toFixed(2)+'</span></div><p class="note">Precision of CVEs reported as applying ('+c.candidates+' candidates). Recall: '+n.recall.toFixed(2)+' → '+t.recall.toFixed(2)+'. Remaining false positive: '+esc(c.remaining_false_positives.join(', ')||'none')+' (depends on an internal setting not visible from outside).</p>';
+  var rows=[['Attribution precision / recall',a.precision.toFixed(2)+' / '+a.recall.toFixed(2)],['Prod Twins precision / recall',b.prod_twins.precision.toFixed(2)+' / '+b.prod_twins.recall.toFixed(2)],
+    ['API recall',b.apis.recall.toFixed(2)],['Shadow API F1',b.apis.shadow_api.f1.toFixed(2)],['Technology product+version',pct(b.technology.product_and_version_accuracy)],
+    ['Third parties precision / recall',b.third_parties.precision.toFixed(2)+' / '+b.third_parties.recall.toFixed(2)],['Subdomain takeover found',b.third_parties.takeover_detected?'Yes':'No'],
+    ['Environment errors',b.environment.errors.map(function(e){return short(e.host)+' ('+e.truth+' read as '+e.predicted+')'}).join('; ')||'None']];
+  $('#bmtable').innerHTML=rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td><b>'+esc(r[1])+'</b></td></tr>'}).join('');
+  $('#bmcaveat').textContent=b.caveat}
+
+/* ---------- navigation and loading ---------- */
+var VIEWS=['overview','assets','apis','findings','vendors','graph','remediation','benchmark'];
+function show(name){if(VIEWS.indexOf(name)<0)name='overview';$$('.view').forEach(function(v){v.hidden=v.id!==name});
+  $$('.tabs button').forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-view')===name)});closeDrawer();
+  try{if(location.hash!=='#'+name)history.replaceState(null,'','#'+name)}catch(e){}}
+$$('.tabs button').forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-view'))})});
+window.addEventListener('hashchange',function(){show(location.hash.slice(1))});
+function renderAll(){hl=null;applied={};
+  $('#orgname').textContent=R.organisation;$('#modechip').textContent=R.mode==='lab'?'Lab replay':'Live scan';
+  $('#labnote').hidden=R.mode!=='lab';
+  $('#foot').textContent='TRACE '+(API?'connected to its API':'static demo (no backend): data is a saved snapshot of real pipeline output')+'. Scan '+R.scan_id+' observed '+R.observed_at+'. Modelled probabilities rank risk; they are not forecasts.';
+  $('#nextscan').disabled=!API||SCANS.some(function(s){return s.id==='lab_scan_2'});$('#resetdemo').disabled=!API;
+  renderOverview();renderAssets();renderApis();renderFindings();renderVendors();renderGraph();renderRem();renderBench()}
+function boot(sel){return loadScans().then(function(s){SCANS=s;
+    $('#scansel').innerHTML=s.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.label||x.id)+'</option>'}).join('');
+    var id=sel||(s.length?s[s.length-1].id:'latest');$('#scansel').value=id;return Promise.all([loadScan(id),loadBench()])})
+  .then(function(x){R=x[0];BM=x[1];renderAll();show(location.hash.slice(1)||'overview')})
+  .catch(function(e){document.querySelector('main').innerHTML='<div class="card empty">Could not load TRACE data: '+esc(e.message)+'</div>'})}
+$('#scansel').addEventListener('change',function(){loadScan(this.value).then(function(r){R=r;renderAll()})});
+$('#nextscan').addEventListener('click',function(){var b=this;b.disabled=true;b.textContent='Scanning…';postJSON('api/scans',{mode:'lab',step:2}).then(function(){b.textContent='Run next scan';return boot('lab_scan_2')}).then(function(){show('overview')}).catch(function(e){b.textContent='Run next scan';alertBox(e.message)})});
+$('#resetdemo').addEventListener('click',function(){postJSON('api/demo/reset',{}).then(function(){return boot('lab_scan_1')})});
+function alertBox(m){setMsg(m,true)}
+boot();
+})();
+</script>
+</body>
+</html>

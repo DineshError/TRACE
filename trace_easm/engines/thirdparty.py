@@ -1,0 +1,103 @@
+"""Third-party discovery from DNS, mail records, scripts and nameservers."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from ..models import ev
+from ..util import apex_of, host_of
+
+VENDORS = Path(__file__).resolve().parents[2] / "intel" / "vendors.json"
+
+
+def _catalogue():
+    return json.loads(VENDORS.read_text())["vendors"]
+
+
+def _match(domain: str, cat):
+    for v in cat:
+        if domain == v["suffix"] or domain.endswith("." + v["suffix"]):
+            return v
+    return None
+
+
+def discover(obs: dict, owned: list[str], seed_domains: list[str]) -> dict:
+    at = obs["observed_at"]
+    cat = _catalogue()
+    vendors: dict[str, dict] = {}
+    links: list[dict] = []
+    takeovers: list[dict] = []
+    owned_set = set(owned)
+    own_apexes = {apex_of(h) for h in owned} | set(seed_domains)
+
+    def vend(domain):
+        v = _match(domain, cat)
+        if v:
+            key = v["name"]
+            base = {"name": v["name"], "category": v["category"], "criticality": v["criticality"], "domain": v["suffix"]}
+        else:
+            key = apex_of(domain)
+            base = {"name": key, "category": "Unclassified third party", "criticality": 0.5, "domain": key}
+        return vendors.setdefault(key, {**base, "assets": [], "relations": set(), "evidence": []}), v
+
+    for h in owned:
+        rec = obs["dns"].get(h) or {}
+        cname = rec.get("CNAME")
+        if cname and apex_of(cname) not in own_apexes:
+            v, cv = vend(cname)
+            e = ev("dns_cname", f"{h} CNAME {cname}", at)
+            v["assets"].append(h)
+            v["relations"].add("cname_to")
+            v["evidence"].append(e.to_dict())
+            links.append({"vendor": v["name"], "host": h, "relation": "cname_to", "evidence": [e.to_dict()], "confidence": 0.97})
+            if rec.get("CNAME_target_status") == "NXDOMAIN":
+                prone = bool(cv and cv.get("takeover_prone"))
+                takeovers.append({"host": h, "cname": cname, "vendor": v["name"], "takeover_prone": prone,
+                                  "confidence": 0.95 if prone else 0.7,
+                                  "evidence": [e.to_dict(), ev("dns_resolution", f"{cname} returns NXDOMAIN", at).to_dict()]})
+        http = obs["http"].get(h) or {}
+        html = http.get("html", "")
+        for s in http.get("scripts", []):
+            d = host_of(s)
+            if not d or apex_of(d) in own_apexes:
+                continue
+            v, _ = vend(d)
+            tag = re.search(r'<script[^>]+src="' + re.escape(s) + r'"[^>]*>', html)
+            sri = bool(tag and "integrity=" in tag.group(0))
+            e = ev("html_script_tag", f'{h} loads <script src="{s}">' + ("" if sri else " without an integrity hash"), at)
+            v["assets"].append(h)
+            v["relations"].add("loads_script_from")
+            v["evidence"].append(e.to_dict())
+            links.append({"vendor": v["name"], "host": h, "relation": "loads_script_from", "script": s, "sri": sri,
+                          "evidence": [e.to_dict()], "confidence": 0.98})
+    for apex in seed_domains:
+        rec = obs["dns"].get(apex) or {}
+        for mx in rec.get("MX", []):
+            d = mx.split()[-1]
+            v, _ = vend(d)
+            v["relations"].add("mail_via")
+            v["evidence"].append(ev("dns_mx", f"{apex} MX {mx}", at).to_dict())
+        for txt in rec.get("TXT", []):
+            for inc in re.findall(r"include:([\w.-]+)", txt):
+                v, _ = vend(inc)
+                v["relations"].add("spf_include")
+                v["evidence"].append(ev("dns_spf", f"{apex} SPF include:{inc}", at).to_dict())
+        for ns in rec.get("NS", []):
+            v, _ = vend(ns)
+            v["relations"].add("dns_provider")
+            v["evidence"].append(ev("dns_ns", f"{apex} NS {ns}", at).to_dict())
+    out = []
+    for v in vendors.values():
+        v["assets"] = sorted(set(v["assets"]))
+        v["relations"] = sorted(v["relations"])
+        reach = len(v["assets"])
+        unpinned = any(l["vendor"] == v["name"] and l["relation"] == "loads_script_from" and not l["sri"] for l in links)
+        score = v["criticality"] * (0.6 + 0.1 * min(reach, 4)) + (0.15 if unpinned else 0)
+        if any(t["vendor"] == v["name"] for t in takeovers):
+            score = max(score, 0.9)
+        v["risk_score"] = round(min(score, 1.0), 2)
+        v["risk"] = "Critical" if score >= 0.85 else "High" if score >= 0.65 else "Medium" if score >= 0.4 else "Low"
+        v["unpinned_scripts"] = unpinned
+        out.append(v)
+    return {"vendors": sorted(out, key=lambda v: -v["risk_score"]), "links": links, "takeovers": takeovers}

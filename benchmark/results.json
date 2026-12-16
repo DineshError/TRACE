@@ -1,0 +1,264 @@
+{
+  "dataset": "Acme Lab (fictional organisation, reserved .example domain), 2 recorded scans",
+  "generated_at": "2026-12-15T04:40:43Z",
+  "discovery": {
+    "owned_hosts_in_truth": 21,
+    "found": 21,
+    "recall": 1.0,
+    "recall_without_prediction": 0.857,
+    "predictor_queries": 20,
+    "predictor_hits": [
+      "dev-api.acme-lab.example",
+      "staging-api.acme-lab.example",
+      "qa-portal.acme-lab.example"
+    ],
+    "predictor_hit_rate": 0.15,
+    "hidden_hosts_found": "3 of 3"
+  },
+  "attribution": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "tp": 21,
+    "fp": 0,
+    "fn": 0,
+    "candidates": 31,
+    "decoys": 10,
+    "decoys_rejected": 10,
+    "lookalike_flagged": true,
+    "shadow_assets_found": 14
+  },
+  "calibration": {
+    "ece_raw": 0.0373,
+    "ece_calibrated_loo": 0.0165,
+    "n": 31,
+    "brier_raw": 0.0024,
+    "brier_calibrated_loo": 0.001,
+    "reliability_raw": [
+      [
+        0.058,
+        0
+      ],
+      [
+        0.973,
+        1
+      ]
+    ]
+  },
+  "environment": {
+    "accuracy": 0.9048,
+    "n": 21,
+    "confusion": {
+      "Production": {
+        "Production": 9,
+        "UAT": 2,
+        "QA": 0,
+        "Development": 0,
+        "Testing": 0,
+        "Sandbox": 0
+      },
+      "UAT": {
+        "Production": 0,
+        "UAT": 4,
+        "QA": 0,
+        "Development": 0,
+        "Testing": 0,
+        "Sandbox": 0
+      },
+      "QA": {
+        "Production": 0,
+        "UAT": 0,
+        "QA": 2,
+        "Development": 0,
+        "Testing": 0,
+        "Sandbox": 0
+      },
+      "Development": {
+        "Production": 0,
+        "UAT": 0,
+        "QA": 0,
+        "Development": 2,
+        "Testing": 0,
+        "Sandbox": 0
+      },
+      "Testing": {
+        "Production": 0,
+        "UAT": 0,
+        "QA": 0,
+        "Development": 0,
+        "Testing": 1,
+        "Sandbox": 0
+      },
+      "Sandbox": {
+        "Production": 0,
+        "UAT": 0,
+        "QA": 0,
+        "Development": 0,
+        "Testing": 0,
+        "Sandbox": 1
+      }
+    },
+    "errors": [
+      {
+        "host": "www.acme-legacy.example",
+        "truth": "Production",
+        "predicted": "UAT"
+      },
+      {
+        "host": "auth.acme-lab.example",
+        "truth": "Production",
+        "predicted": "UAT"
+      }
+    ]
+  },
+  "prod_twins": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "tp": 6,
+    "fp": 0,
+    "fn": 0
+  },
+  "apis": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "tp": 7,
+    "fp": 0,
+    "fn": 0,
+    "shadow_api": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0
+    },
+    "type_accuracy": 1.0
+  },
+  "technology": {
+    "items_in_truth": 22,
+    "product_recall": 1.0,
+    "product_and_version_accuracy": 1.0,
+    "missed": []
+  },
+  "cve": {
+    "naive_version_matching": {
+      "precision": 0.294,
+      "recall": 1.0,
+      "f1": 0.455,
+      "tp": 5,
+      "fp": 12,
+      "fn": 0
+    },
+    "trace_reasoner": {
+      "precision": 0.833,
+      "recall": 1.0,
+      "f1": 0.909,
+      "tp": 5,
+      "fp": 1,
+      "fn": 0
+    },
+    "candidates": 17,
+    "false_positive_reduction": 0.917,
+    "verdicts": {
+      "Applicable": 3,
+      "Likely": 3,
+      "Unknown": 0,
+      "Not applicable": 11
+    },
+    "evaluated_pairs": 17,
+    "remaining_false_positives": [
+      "CVE-2023-25577@dev-payments.acme-lab.example"
+    ]
+  },
+  "third_parties": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "tp": 8,
+    "fp": 0,
+    "fn": 0,
+    "takeover_detected": true
+  },
+  "monitoring": {
+    "expected_changes": 3,
+    "detected": 3,
+    "recall": 1.0,
+    "all_changes_reported": [
+      "New shadow asset uat2.acme-lab.example: attributed at 99%, classified UAT",
+      "nginx on uat-portal.acme-lab.example: 1.14.0 -> 1.18.0 (CVEs re-checked)",
+      "New third party: ChatBubble",
+      "CVE-2021-23017 no longer applies on uat-portal.acme-lab.example"
+    ]
+  },
+  "risk": {
+    "crown_jewel_risk_modelled": 0.8332,
+    "attack_paths": 12,
+    "plan": [
+      {
+        "effort": 1,
+        "risk_removed": 0.1623,
+        "fix": "Upgrade Apache HTTP Server to 2.4.51 or later on uat-api"
+      },
+      {
+        "effort": 2,
+        "risk_removed": 0.2837,
+        "fix": "Turn off debug mode on dev-payments"
+      },
+      {
+        "effort": 3,
+        "risk_removed": 0.4097,
+        "fix": "Require auth and disable introspection on uat-api GraphQL"
+      },
+      {
+        "effort": 4,
+        "risk_removed": 0.5138,
+        "fix": "Pin PayGate scripts with integrity hashes (SRI)"
+      },
+      {
+        "effort": 5,
+        "risk_removed": 0.6302,
+        "fix": "Remove the dangling promo CNAME"
+      },
+      {
+        "effort": 6,
+        "risk_removed": 0.7066,
+        "fix": "Pin polyfill-cdn scripts with integrity hashes (SRI)"
+      },
+      {
+        "effort": 7,
+        "risk_removed": 0.7695,
+        "fix": "Pin SupportDesk scripts with integrity hashes (SRI)"
+      },
+      {
+        "effort": 8,
+        "risk_removed": 0.8356,
+        "fix": "Upgrade nginx to 1.20.1 or a patched distribution build on uat-portal"
+      },
+      {
+        "effort": 10,
+        "risk_removed": 0.9741,
+        "fix": "Upgrade Werkzeug to 2.2.3 or later on dev-payments"
+      }
+    ],
+    "note": "Modelled, illustrative probabilities used to rank fixes, not a forecast."
+  },
+  "performance": {
+    "pipeline_seconds_median": 0.039,
+    "runs": 5,
+    "stage_seconds": {
+      "collect": 0.0,
+      "attribution": 0.01,
+      "prediction": 0.011,
+      "environment": 0.013,
+      "technology": 0.0,
+      "apis": 0.0,
+      "cve": 0.001,
+      "third_parties": 0.0,
+      "risk": 0.001
+    },
+    "hosts_processed": 31
+  },
+  "caveat": "Small lab built by the team. Shows the method end to end; not an accuracy claim for the open internet."
+}

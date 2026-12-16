@@ -1,0 +1,285 @@
+{
+ "note": "Written by hand from the lab design, independently of the engines. Staging hosts are labelled UAT (pre-production), matching the six environment classes in the brief. dev-payments has no multipart endpoint, so CVE-2023-25577 does not apply even though the version matches.",
+ "owned_hosts": [
+  "api.acme-lab.example",
+  "auth.acme-lab.example",
+  "dev-api.acme-lab.example",
+  "dev-payments.acme-lab.example",
+  "developers.acme-lab.example",
+  "docs.acme-lab.example",
+  "portal.acme-lab.example",
+  "promo.acme-lab.example",
+  "qa-auth.acme-lab.example",
+  "qa-portal.acme-lab.example",
+  "reports.acme-lab.example",
+  "sandbox.acme-lab.example",
+  "shop.acme-lab.example",
+  "staging-api.acme-lab.example",
+  "staging-shop.acme-lab.example",
+  "status.acme-lab.example",
+  "test-api.acme-lab.example",
+  "uat-api.acme-lab.example",
+  "uat-portal.acme-lab.example",
+  "www.acme-lab.example",
+  "www.acme-legacy.example"
+ ],
+ "seed_inventory": [
+  "api.acme-lab.example",
+  "auth.acme-lab.example",
+  "docs.acme-lab.example",
+  "portal.acme-lab.example",
+  "shop.acme-lab.example",
+  "status.acme-lab.example",
+  "www.acme-lab.example"
+ ],
+ "hidden_hosts": [
+  "dev-api.acme-lab.example",
+  "qa-portal.acme-lab.example",
+  "staging-api.acme-lab.example"
+ ],
+ "decoys": [
+  "acmelab.example",
+  "api.acme-labs.example",
+  "careers.acmelab-jobs.example",
+  "labs-acme.example",
+  "mail.acme-labs.example",
+  "portal.acme-lab-login.example",
+  "shop.acmeglobal.example",
+  "status.acme-labs.example",
+  "uat.acmeglobal.example",
+  "www.acme-labs.example"
+ ],
+ "lookalikes": [
+  "portal.acme-lab-login.example"
+ ],
+ "environment": {
+  "www.acme-lab.example": "Production",
+  "portal.acme-lab.example": "Production",
+  "api.acme-lab.example": "Production",
+  "shop.acme-lab.example": "Production",
+  "docs.acme-lab.example": "Production",
+  "status.acme-lab.example": "Production",
+  "auth.acme-lab.example": "Production",
+  "developers.acme-lab.example": "Production",
+  "reports.acme-lab.example": "Production",
+  "promo.acme-lab.example": "Production",
+  "www.acme-legacy.example": "Production",
+  "uat-api.acme-lab.example": "UAT",
+  "uat-portal.acme-lab.example": "UAT",
+  "dev-payments.acme-lab.example": "Development",
+  "staging-shop.acme-lab.example": "UAT",
+  "qa-auth.acme-lab.example": "QA",
+  "sandbox.acme-lab.example": "Sandbox",
+  "test-api.acme-lab.example": "Testing",
+  "qa-portal.acme-lab.example": "QA",
+  "staging-api.acme-lab.example": "UAT",
+  "dev-api.acme-lab.example": "Development"
+ },
+ "prod_twins": {
+  "uat-api.acme-lab.example": "api.acme-lab.example",
+  "uat-portal.acme-lab.example": "portal.acme-lab.example",
+  "staging-shop.acme-lab.example": "shop.acme-lab.example",
+  "qa-portal.acme-lab.example": "portal.acme-lab.example",
+  "staging-api.acme-lab.example": "api.acme-lab.example",
+  "dev-api.acme-lab.example": "api.acme-lab.example"
+ },
+ "technology": {
+  "www.acme-lab.example": [
+   [
+    "nginx",
+    "1.18.0"
+   ]
+  ],
+  "portal.acme-lab.example": [
+   [
+    "nginx",
+    "1.18.0"
+   ],
+   [
+    "jquery",
+    "3.4.1"
+   ]
+  ],
+  "api.acme-lab.example": [
+   [
+    "express",
+    null
+   ]
+  ],
+  "shop.acme-lab.example": [
+   [
+    "apache_http_server",
+    "2.4.57"
+   ]
+  ],
+  "status.acme-lab.example": [
+   [
+    "nginx",
+    "1.18.0"
+   ]
+  ],
+  "auth.acme-lab.example": [
+   [
+    "nginx",
+    "1.18.0"
+   ]
+  ],
+  "reports.acme-lab.example": [
+   [
+    "apache_http_server",
+    "2.4.57"
+   ]
+  ],
+  "www.acme-legacy.example": [
+   [
+    "apache_http_server",
+    "2.4.38"
+   ],
+   [
+    "wordpress",
+    "5.8"
+   ]
+  ],
+  "uat-api.acme-lab.example": [
+   [
+    "apache_http_server",
+    "2.4.49"
+   ]
+  ],
+  "uat-portal.acme-lab.example": [
+   [
+    "nginx",
+    "1.14.0"
+   ],
+   [
+    "jquery",
+    "3.4.1"
+   ]
+  ],
+  "dev-payments.acme-lab.example": [
+   [
+    "werkzeug",
+    "2.2.2"
+   ]
+  ],
+  "staging-shop.acme-lab.example": [
+   [
+    "tomcat",
+    "9.0.30"
+   ]
+  ],
+  "qa-auth.acme-lab.example": [
+   [
+    "grafana",
+    "8.3.0"
+   ]
+  ],
+  "sandbox.acme-lab.example": [
+   [
+    "apache_http_server",
+    "2.4.52"
+   ],
+   [
+    "openssh",
+    "8.9p1"
+   ]
+  ],
+  "test-api.acme-lab.example": [
+   [
+    "spring_framework",
+    null
+   ]
+  ],
+  "qa-portal.acme-lab.example": [
+   [
+    "nginx",
+    "1.18.0"
+   ]
+  ],
+  "staging-api.acme-lab.example": [
+   [
+    "express",
+    null
+   ]
+  ],
+  "dev-api.acme-lab.example": [
+   [
+    "express",
+    null
+   ]
+  ]
+ },
+ "cve_applicable": {
+  "CVE-2021-41773@uat-api.acme-lab.example": true,
+  "CVE-2021-42013@uat-api.acme-lab.example": true,
+  "CVE-2021-43798@qa-auth.acme-lab.example": true,
+  "CVE-2022-21661@www.acme-legacy.example": true,
+  "CVE-2023-25577@dev-payments.acme-lab.example": false,
+  "CVE-2021-23017@uat-portal.acme-lab.example": true,
+  "CVE-2021-23017@www.acme-lab.example": false,
+  "CVE-2021-23017@portal.acme-lab.example": false,
+  "CVE-2021-23017@status.acme-lab.example": false,
+  "CVE-2021-23017@auth.acme-lab.example": false,
+  "CVE-2021-23017@qa-portal.acme-lab.example": false,
+  "CVE-2020-11022@portal.acme-lab.example": false,
+  "CVE-2020-11022@uat-portal.acme-lab.example": false,
+  "CVE-2023-38408@sandbox.acme-lab.example": false,
+  "CVE-2023-48795@sandbox.acme-lab.example": false,
+  "CVE-2020-1938@staging-shop.acme-lab.example": false,
+  "CVE-2022-22965@test-api.acme-lab.example": false
+ },
+ "apis": {
+  "https://api.acme-lab.example/v2/customers": {
+   "type": "REST",
+   "documented": true
+  },
+  "https://api.acme-lab.example/v2/statements": {
+   "type": "REST",
+   "documented": true
+  },
+  "https://api.acme-lab.example/v1/accounts": {
+   "type": "REST",
+   "documented": false
+  },
+  "https://uat-api.acme-lab.example/graphql": {
+   "type": "GraphQL",
+   "documented": false
+  },
+  "https://portal.acme-lab.example/soap/ClaimsService": {
+   "type": "SOAP",
+   "documented": true
+  },
+  "https://dev-payments.acme-lab.example/charge": {
+   "type": "REST",
+   "documented": true
+  },
+  "https://dev-payments.acme-lab.example/refund": {
+   "type": "REST",
+   "documented": true
+  }
+ },
+ "third_parties": [
+  "CloudEdge CDN",
+  "DNSHost",
+  "MailRelay",
+  "MetricsHub",
+  "PayGate",
+  "PromoPages",
+  "SupportDesk",
+  "polyfill-cdn"
+ ],
+ "takeover": [
+  "promo.acme-lab.example"
+ ],
+ "changes_scan2": {
+  "new_hosts": [
+   "uat2.acme-lab.example"
+  ],
+  "new_third_parties": [
+   "ChatBubble"
+  ],
+  "version_changes": [
+   "uat-portal.acme-lab.example"
+  ]
+ }
+}

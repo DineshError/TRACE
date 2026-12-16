@@ -1,0 +1,30 @@
+# TRACE scope file: the only targets TRACE may touch.
+# Copy to scope.yaml and replace with domains your organisation owns and has
+# authorised you to assess. Add the TXT record below to each seed domain first.
+organisation: Your Organisation
+seed_domains:            # apex domains the organisation has proven it owns
+  - your-domain.example
+ownership_proof:         # DNS TXT record checked before any active probe
+  record: trace-verify=CHANGE-ME-random-token
+keywords: [yourbrand]   # used for certificate transparency search
+inventory:               # hosts the organisation already knows about
+  - www.your-domain.example
+  - portal.your-domain.example
+  - api.your-domain.example
+  - shop.your-domain.example
+  - docs.your-domain.example
+  - status.your-domain.example
+  - auth.your-domain.example
+active_checks:
+  enabled: true          # HTTP, port and safe probe checks, only on hosts proven in scope
+  allow_apexes: [your-domain.example, your-other-domain.example]
+crown_jewels:
+  - id: custdb
+    name: Customer data store
+    serves_via: [api.your-domain.example, portal.your-domain.example]   # analyst-tagged dependencies
+    leak_markers: [custdb-prod.internal, prod-cred-alias]          # strings that reveal a path to it
+business_tags:
+  portal.your-domain.example: login
+  api.your-domain.example: customer_data
+  shop.your-domain.example: payments
+  dev-payments.your-domain.example: payments

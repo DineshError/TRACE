@@ -1,0 +1,28 @@
+# TRACE scope file: the only targets TRACE may touch.
+organisation: Acme Lab
+seed_domains:            # apex domains the organisation has proven it owns
+  - acme-lab.example
+ownership_proof:         # DNS TXT record checked before any active probe
+  record: trace-verify=acme-7f3a91
+keywords: [acme, acme-lab, acmelab]   # used for certificate transparency search
+inventory:               # hosts the organisation already knows about
+  - www.acme-lab.example
+  - portal.acme-lab.example
+  - api.acme-lab.example
+  - shop.acme-lab.example
+  - docs.acme-lab.example
+  - status.acme-lab.example
+  - auth.acme-lab.example
+active_checks:
+  enabled: true          # HTTP, port and safe probe checks, only on hosts proven in scope
+  allow_apexes: [acme-lab.example, acme-legacy.example]
+crown_jewels:
+  - id: custdb
+    name: Customer data store
+    serves_via: [api.acme-lab.example, portal.acme-lab.example]   # analyst-tagged dependencies
+    leak_markers: [custdb-prod.internal, prod-cred-alias]          # strings that reveal a path to it
+business_tags:
+  portal.acme-lab.example: login
+  api.acme-lab.example: customer_data
+  shop.acme-lab.example: payments
+  dev-payments.acme-lab.example: payments
