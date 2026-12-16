@@ -3,263 +3,418 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TRACE</title>
-<meta name="claude:search" content="TRACE, an external attack surface and supply chain security dashboard. Shows discovered assets with ownership confidence, API inventory, CVE verdicts from precondition checks, third-party vendors, an interactive attack graph with blast-radius simulation, a remediation optimiser and benchmark results for a fictional lab organisation. Resembles an EASM or security operations console.">
+<title>TRACE Console</title>
+<meta name="claude:search" content="TRACE security console: a dark, live external attack surface and supply chain dashboard. Shows a risk gauge, discovered and shadow assets, API inventory, CVE verdicts from precondition checks, third-party vendors, an animated attack graph with blast-radius simulation, a remediation optimiser and benchmark results for a fictional lab organisation. Resembles a SOC or EASM console.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
 <style>
-:root{ /* layout: top bar, tab strip, one working view, evidence drawer on the right */
-  --bg:#F2F5F4; --panel:#FFFFFF; --ink:#0E1A2B; --muted:#586577; --line:#D6DDE1; --navy:#0E1A2B;
-  --teal:#0F766E; --teal-soft:#DDF0EC; --orange:#B9531B; --orange-soft:#FBE8DA; --amber:#8A6100; --amber-soft:#FBF0D0;
-  --red:#B3261E; --red-soft:#FBE2DF; --green:#18794A; --green-soft:#DCF0E4;
-  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace; color-scheme:light;
+:root{ /* one dark "operations room" world: sidebar + working view + evidence drawer; cyan = signal, red = threat */
+  --bg:#020806; --bg2:#04100C; --panel:#07140F; --panel2:#0A1B15; --line:#14302A; --line2:#1D4238;
+  --ink:#E4F2EC; --muted:#8FAAA0; --dim:#5D7A70;
+  --cyan:#2EE6A6; --teal:#22D3EE; --cyan-s:rgba(46,230,166,.13); --green:#34D399; --green-s:rgba(52,211,153,.13);
+  --amber:#FBBF24; --amber-s:rgba(251,191,36,.13); --red:#FB5A72; --red-s:rgba(251,90,114,.14);
+  --violet:#A78BFA; --violet-s:rgba(167,139,250,.14); --orange:#FB923C; --orange-s:rgba(251,146,60,.14);
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
 }
-*{box-sizing:border-box} html,body{min-height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}
-h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--teal);outline-offset:2px} .mono{font-family:var(--mono);font-size:.92em}
+*{box-sizing:border-box} html,body{height:100%}
+body{margin:0;background:var(--bg);background-attachment:fixed;color:var(--ink);font:14.5px/1.5 var(--sans);
+  background-image:radial-gradient(900px 500px at 85% -10%,rgba(46,230,166,.08),transparent 60%),radial-gradient(700px 500px at -10% 110%,rgba(46,230,166,.06),transparent 60%);background-attachment:fixed}
+h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px} .mono{font-family:var(--mono);font-size:.9em}
+::selection{background:rgba(46,230,166,.3)}
+#bgfx{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.75}
+.scanline{position:fixed;left:0;right:0;top:-30%;height:30%;z-index:0;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(46,230,166,.025) 70%,rgba(46,230,166,.07) 99%,transparent);animation:sweep 9s linear infinite}
+@keyframes sweep{to{top:110%}}
+.vignette{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55))}
+.app{position:relative;z-index:1}
+.logo svg{filter:drop-shadow(0 0 6px rgba(46,230,166,.55))}
+.logo b{text-shadow:0 0 12px rgba(46,230,166,.45)}
+
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<canvas id="bgfx" aria-hidden="true"></canvas><div class="scanline" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div>
 
 <style>
-.top{background:var(--navy);color:#F2F5F4;padding:14px 24px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
-.brand{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}.brand b{font-size:26px;letter-spacing:.14em}.brand span{color:#B8C5D6;font-size:14px}
-.scanbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;color:#B8C5D6;font-size:13px}.scanbar .mono{color:#F2F5F4}
-.scanbar select{background:#1B2E47;color:#F2F5F4;border:1px solid #2A4060;border-radius:6px;padding:5px 8px;font:inherit}
-.tb{background:#1B2E47;color:#F2F5F4;border:1px solid #2A4060;border-radius:6px;padding:5px 12px;cursor:pointer}.tb:hover{border-color:#4FD1BF}
-.tb[disabled]{opacity:.5;cursor:default}
-.mode{font-size:12px;padding:2px 8px;border-radius:999px;background:#11433F;color:#CDEFEA}
-.tabs{display:flex;gap:2px;background:var(--panel);border-bottom:1px solid var(--line);padding:0 16px;overflow-x:auto}
-.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:13px 14px;cursor:pointer;color:var(--muted);font-weight:500;white-space:nowrap}
-.tabs button:hover{color:var(--ink)}.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--teal);font-weight:600}
-.labnote{background:var(--amber-soft);color:#5A3F00;border-bottom:1px solid #E7D49A;padding:7px 16px;font-size:13px;text-align:center}
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
+@media(max-width:900px){.app{grid-template-columns:1fr}.side{position:static!important;height:auto!important}.nav{flex-direction:row!important;overflow-x:auto}.nav button span.lbl{display:none}}
+.side{position:sticky;top:0;height:100vh;background:linear-gradient(180deg,rgba(5,22,17,.92),rgba(2,9,7,.94));border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 14px;gap:18px}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 6px}
+.logo b{font-family:var(--mono);font-size:22px;letter-spacing:.28em;color:var(--ink)}
+.logo small{display:block;color:var(--dim);font-size:10.5px;letter-spacing:.08em;margin-top:-2px}
+.nav{display:flex;flex-direction:column;gap:3px}
+.nav button{display:flex;align-items:center;gap:11px;background:none;border:1px solid transparent;border-radius:9px;padding:9px 11px;cursor:pointer;color:var(--muted);font-weight:500;text-align:left;white-space:nowrap}
+.nav button svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8}
+.nav button:hover{color:var(--ink);background:var(--panel)}
+.nav button[aria-selected="true"]{color:var(--cyan);background:var(--cyan-s);border-color:rgba(46,230,166,.28)}
+.nav .cnt{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--dim)}
+.sidefoot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.sidefoot label{font-size:11px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase}
+.sidefoot select{width:100%;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:7px 9px}
+.sbtn{width:100%;border-radius:8px;padding:9px 12px;cursor:pointer;font-weight:600;border:1px solid rgba(46,230,166,.5);background:linear-gradient(180deg,rgba(46,230,166,.22),rgba(46,230,166,.08));color:var(--ink)}
+.sbtn:hover{box-shadow:0 0 0 3px rgba(46,230,166,.15)}
+.sbtn.ghost{background:none;border-color:var(--line2);color:var(--muted);font-weight:500}
+.sbtn[disabled]{opacity:.45;cursor:default;box-shadow:none}
+.live{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:2px 4px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:pulse 2s infinite}
+.dot.static{background:var(--amber);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)}70%{box-shadow:0 0 0 9px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
 </style>
-<header class="top">
-  <div class="brand"><b>TRACE</b><span>Third-party Risk &amp; Attack-surface Correlation Engine</span></div>
-  <div class="scanbar">
-    <span id="orgname"></span>
-    <label for="scansel" class="sr">Scan</label><select id="scansel"></select>
-    <span class="mode" id="modechip"></span>
-    <button class="tb" id="nextscan">Run next scan</button>
-    <button class="tb" id="resetdemo">Reset demo</button>
+<div class="app">
+<aside class="side">
+  <div class="logo">
+    <svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true"><path d="M15 1 28 6v10c0 8-5.6 14.3-13 17C7.6 30.3 2 24 2 16V6z" fill="rgba(46,230,166,.12)" stroke="#2EE6A6" stroke-width="1.6"/><circle cx="15" cy="16" r="3" fill="#2EE6A6"/><path d="M15 16 9 11M15 16l7-4M15 16v8" stroke="#2EE6A6" stroke-width="1.3"/><circle cx="9" cy="11" r="1.6" fill="#A78BFA"/><circle cx="22" cy="12" r="1.6" fill="#A78BFA"/><circle cx="15" cy="24" r="1.6" fill="#FB5A72"/></svg>
+    <div><b>TRACE</b><small>ATTACK SURFACE CONSOLE</small></div>
   </div>
-</header>
-<div class="labnote" id="labnote">Acme Lab is a fictional organisation on the reserved .example domain. Scans replay recorded observations through the real engines.</div>
-<nav class="tabs" role="tablist" aria-label="Sections">
-  <button role="tab" data-view="overview" aria-selected="true">Overview</button>
-  <button role="tab" data-view="assets" aria-selected="false">Assets</button>
-  <button role="tab" data-view="apis" aria-selected="false">APIs</button>
-  <button role="tab" data-view="findings" aria-selected="false">Vulnerabilities</button>
-  <button role="tab" data-view="vendors" aria-selected="false">Third parties</button>
-  <button role="tab" data-view="graph" aria-selected="false">Attack graph</button>
-  <button role="tab" data-view="remediation" aria-selected="false">Remediation lab</button>
-  <button role="tab" data-view="benchmark" aria-selected="false">Benchmark</button>
-</nav>
+  <nav class="nav" role="tablist" aria-label="Sections">
+    <button role="tab" data-view="overview" aria-selected="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span class="lbl">Overview</span></button>
+    <button role="tab" data-view="assets" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span class="lbl">Assets</span><span class="cnt" id="n-assets"></span></button>
+    <button role="tab" data-view="apis" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span class="lbl">APIs</span><span class="cnt" id="n-apis"></span></button>
+    <button role="tab" data-view="findings" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg><span class="lbl">Vulnerabilities</span><span class="cnt" id="n-cves"></span></button>
+    <button role="tab" data-view="vendors" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span class="lbl">Third parties</span><span class="cnt" id="n-vendors"></span></button>
+    <button role="tab" data-view="graph" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7 7.5 10.5 16M17 7.5 13.5 16M7.5 6h9"/></svg><span class="lbl">Attack graph</span></button>
+    <button role="tab" data-view="remediation" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="lbl">Remediation</span></button>
+    <button role="tab" data-view="benchmark" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lbl">Benchmark</span></button>
+  </nav>
+  <div class="sidefoot">
+    <div class="live"><span class="dot" id="livedot"></span><span id="livetxt">Connecting…</span></div>
+    <label for="scansel">Scan</label>
+    <select id="scansel"></select>
+    <button class="sbtn" id="nextscan">Run next scan</button>
+    <button class="sbtn ghost" id="resetdemo">Reset demo</button>
+  </div>
+</aside>
 
+<div class="mainwrap">
 <style>
-main{max-width:1280px;margin:0 auto;padding:24px 16px 56px}.view[hidden]{display:none}
-.vh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:8px 16px;margin-bottom:16px}
-.vh h2{font-size:22px}.vh p{margin:4px 0 0;color:var(--muted);max-width:72ch}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid transparent;white-space:nowrap}
-.c-teal{background:var(--teal-soft);color:var(--teal);border-color:#B7DDD6}.c-orange{background:var(--orange-soft);color:var(--orange);border-color:#F0C7AB}
-.c-amber{background:var(--amber-soft);color:var(--amber);border-color:#E7D49A}.c-red{background:var(--red-soft);color:var(--red);border-color:#F0B9B4}
-.c-green{background:var(--green-soft);color:var(--green);border-color:#B3DEC5}.c-grey{background:#E8ECEE;color:#3B4757;border-color:#D0D7DB}
-.btn{background:var(--navy);color:#fff;border:1px solid var(--navy);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:500}.btn:hover{background:#1B2E47}
-.btn.ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}.btn.ghost:hover{border-color:var(--teal)}
-.note{color:var(--muted);font-size:13px}.tw{overflow-x:auto}
+.topbar{position:sticky;top:0;z-index:5;box-shadow:0 1px 0 rgba(46,230,166,.08);display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;padding:14px 28px;background:rgba(2,9,7,.78);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.crumb{display:flex;align-items:baseline;gap:10px}.crumb h1{font-size:19px}.crumb span{color:var(--dim);font-size:13px}
+.tmeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;color:var(--muted);font-size:12.5px}
+.tmeta .mono{color:var(--ink)}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid}
+.tag.lab{color:var(--amber);border-color:rgba(251,191,36,.35);background:var(--amber-s)}
+main{padding:22px 28px 56px;max-width:1480px}
+.view[hidden]{display:none}
+.vh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 16px;margin-bottom:16px}
+.vh p{margin:0;color:var(--muted);max-width:80ch}
+.card{background:linear-gradient(180deg,rgba(9,28,22,.8),rgba(5,18,14,.86));border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h3{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.card h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--dim)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid transparent;white-space:nowrap;line-height:1.6}
+.c-cyan{background:var(--cyan-s);color:var(--cyan);border-color:rgba(46,230,166,.3)}
+.c-green{background:var(--green-s);color:var(--green);border-color:rgba(52,211,153,.3)}
+.c-amber{background:var(--amber-s);color:var(--amber);border-color:rgba(251,191,36,.3)}
+.c-red{background:var(--red-s);color:var(--red);border-color:rgba(251,90,114,.35)}
+.c-orange{background:var(--orange-s);color:var(--orange);border-color:rgba(251,146,60,.3)}
+.c-violet{background:var(--violet-s);color:var(--violet);border-color:rgba(167,139,250,.3)}
+.c-grey{background:rgba(143,170,160,.1);color:var(--muted);border-color:var(--line2)}
+.btn{background:var(--cyan-s);color:var(--cyan);border:1px solid rgba(46,230,166,.45);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:600}
+.btn:hover{background:rgba(46,230,166,.22)}
+.btn.ghost{background:none;color:var(--muted);border-color:var(--line2);font-weight:500}.btn.ghost:hover{color:var(--ink);border-color:var(--cyan)}
+.note{color:var(--dim);font-size:12.5px}
+.tw{overflow-x:auto}
 table{border-collapse:collapse;width:100%}
-th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;font-weight:600;padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
-td{padding:10px 12px;border-bottom:1px solid #E7ECEE;vertical-align:middle}
-tbody tr.row{cursor:pointer}tbody tr.row:hover{background:#F6F9F8}tbody tr:last-child td{border-bottom:0}
-.bar{display:inline-block;width:64px;height:7px;border-radius:4px;background:#E2E8EA;vertical-align:middle;overflow:hidden;margin-right:8px}.bar i{display:block;height:100%;background:var(--teal)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.filters{display:flex;gap:8px;flex-wrap:wrap}
-.filters button{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 14px;cursor:pointer;font-size:13.5px}
-.filters button[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
-td .host{font-family:var(--mono);font-size:13.5px;font-weight:500}
-.empty{padding:20px;color:var(--muted)}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);text-align:left;font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid rgba(29,42,69,.7);vertical-align:middle}
+tbody tr.row{cursor:pointer;transition:background .15s}tbody tr.row:hover{background:rgba(46,230,166,.05)}
+tbody tr:last-child td{border-bottom:0}
+.bar{display:inline-block;width:70px;height:6px;border-radius:4px;background:#123028;vertical-align:middle;overflow:hidden;margin-right:8px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#10B981,var(--cyan));box-shadow:0 0 8px rgba(46,230,166,.6)}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{background:var(--panel);border:1px solid var(--line2);border-radius:999px;padding:5px 13px;cursor:pointer;font-size:13px;color:var(--muted)}
+.filters button[aria-pressed="true"]{background:var(--cyan-s);color:var(--cyan);border-color:rgba(46,230,166,.45)}
+.host{font-family:var(--mono);font-size:13px}
+.empty{padding:22px;color:var(--muted)}
 </style>
+<header class="topbar">
+  <div class="crumb"><h1 id="vtitle">Overview</h1><span id="orgname"></span></div>
+  <div class="tmeta"><span class="tag lab" id="modechip">Lab replay</span><span>Scan <span class="mono" id="scanid"></span></span><span>Observed <span class="mono" id="observed"></span></span><span class="mono" id="clock"></span></div>
+</header>
 <main>
 
 <section id="overview" class="view">
 <style>
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
-.kpi{padding:14px 16px}.kpi .n{font-size:30px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
-.kpi .l{color:var(--muted);font-size:13px;margin-top:4px}.kpi.hot{border-color:#F0C7AB;background:#FEF6F0}.kpi.hot .n{color:var(--orange)}
-.two{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}@media(max-width:880px){.two{grid-template-columns:1fr}}
-.two h3{font-size:16px;margin-bottom:10px}
-.story{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 0;cursor:pointer}
-.story:first-of-type{border-top:0}.story .t{font-weight:600;display:flex;justify-content:space-between;gap:12px}
-.story .p{font-variant-numeric:tabular-nums;color:var(--orange);white-space:nowrap}.story .s{color:var(--muted);font-size:13.5px;margin-top:2px}
-.feed{list-style:none;margin:0;padding:0}.feed li{padding:9px 0;border-top:1px solid var(--line);font-size:14px;display:grid;grid-template-columns:76px 1fr;gap:10px}
+.ov1{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;margin-bottom:16px}
+@media(max-width:1100px){.ov1{grid-template-columns:1fr}}
+.gauge{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.gauge svg{width:100%;max-width:280px;height:auto}
+.gauge .gv{font-family:var(--mono);font-size:42px;font-weight:700;fill:var(--ink)}
+.gauge .gl{font-size:11px;fill:var(--muted);letter-spacing:.12em}
+.garc{transition:stroke-dashoffset 1.4s cubic-bezier(.2,.8,.2,1)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{position:relative;overflow:hidden;padding:15px 16px}
+.kpi .k{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.kpi .n{font-family:var(--mono);font-size:30px;font-weight:700;line-height:1.15;margin-top:4px}
+.kpi .l{color:var(--dim);font-size:12.5px;margin-top:2px}
+.kpi::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent,var(--cyan));box-shadow:0 0 12px var(--accent,var(--cyan))}
+.ov2{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-bottom:16px}
+.ov3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+@media(max-width:1100px){.ov2,.ov3{grid-template-columns:1fr}}
+.story{display:block;width:100%;text-align:left;background:rgba(2,10,8,.45);border:1px solid var(--line);border-radius:10px;padding:11px 13px;cursor:pointer;margin-bottom:8px;transition:border-color .15s,background .15s}
+.story:hover{border-color:rgba(251,90,114,.5);background:rgba(251,90,114,.06)}
+.story .t{display:flex;justify-content:space-between;gap:12px;font-weight:500}
+.story .p{font-family:var(--mono);color:var(--red);white-space:nowrap}
+.story .s{color:var(--dim);font-size:12px;margin-top:3px;font-family:var(--mono)}
+.term{background:#010604;border:1px solid var(--line);border-radius:10px;padding:12px 14px;height:286px;overflow-y:auto;font-family:var(--mono);font-size:12px;line-height:1.65}
+.term .ln{white-space:pre-wrap;word-break:break-word;animation:fadein .25s ease-out both}
+.term .ts{color:var(--dim)} .term .ok{color:var(--green)} .term .wa{color:var(--amber)} .term .er{color:var(--red)} .term .in{color:var(--cyan)}
+.term .cursor{display:inline-block;width:7px;height:13px;background:var(--cyan);vertical-align:-2px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}} @keyframes fadein{from{opacity:0;transform:translateY(3px)}}
+.envbar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:6px 0 12px;background:#123028}
+.envbar i{display:block;height:100%}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px}
+.legend span{display:flex;align-items:center;gap:8px}.legend b{margin-left:auto;font-family:var(--mono);font-weight:500}
+.sw{width:10px;height:10px;border-radius:3px;flex:none}
+.funnel{display:flex;flex-direction:column;gap:9px}
+.fr{display:grid;grid-template-columns:120px 1fr 38px;gap:10px;align-items:center;font-size:13px}
+.fr .fb{height:22px;border-radius:5px;background:linear-gradient(90deg,rgba(46,230,166,.55),rgba(167,139,250,.55));transition:width 1s ease-out}
+.fr b{font-family:var(--mono);text-align:right}
+.feed{list-style:none;margin:0;padding:0;max-height:250px;overflow-y:auto}
+.feed li{padding:9px 0;border-top:1px solid var(--line);font-size:13px;display:grid;grid-template-columns:70px 1fr;gap:10px}
 .feed li:first-child{border-top:0}
 </style>
-<div class="vh"><div><h2>Overview</h2><p>What is exposed, what changed since the last scan, and where the greatest risk sits.</p></div></div>
-<div class="kpis" id="kpis"></div>
-<div class="two">
-  <div class="card"><h3 id="pathsh">Top attack paths</h3><div id="stories"></div><p class="note" style="margin:8px 0 0">Path probabilities are modelled to rank risk, not forecasts. Click a path to see it on the graph.</p></div>
-  <div class="card"><h3>Changes since the previous scan</h3><ul class="feed" id="feed"></ul></div>
+<div class="ov1">
+  <div class="card gauge"><h3 style="align-self:stretch">Modelled risk to crown jewels</h3>
+    <svg viewBox="0 0 240 150" role="img" aria-label="Risk gauge" id="gauge"></svg>
+    <p class="note" id="gaugenote" style="margin:4px 0 0"></p></div>
+  <div class="kpis" id="kpis"></div>
+</div>
+<div class="ov2">
+  <div class="card"><h3>Top attack paths <span class="r" id="pathsh"></span></h3><div id="stories"></div><p class="note" style="margin:4px 0 0">Probabilities are modelled to rank risk, not forecasts. Click a path to trace it on the graph.</p></div>
+  <div class="card"><h3><span class="dot" style="width:7px;height:7px"></span> Scan console <span class="r" id="termsub">replay of the pipeline log</span></h3><div class="term" id="term" aria-live="off"></div></div>
+</div>
+<div class="ov3">
+  <div class="card"><h3>Discovery funnel</h3><div class="funnel" id="funnel"></div></div>
+  <div class="card"><h3>Environments</h3><div class="envbar" id="envbar"></div><div class="legend" id="envlegend"></div></div>
+  <div class="card"><h3>Changes since previous scan</h3><ul class="feed" id="feed"></ul></div>
 </div>
 </section>
 
 <section id="assets" class="view" hidden>
-<div class="vh"><div><h2>Assets</h2><p>Every host TRACE attributed to the organisation. Shadow assets are not in the customer's inventory. Confidence is calibrated.</p></div>
-  <div class="filters" id="afilters"><button data-f="all" aria-pressed="true">All</button><button data-f="shadow" aria-pressed="false">Shadow only</button><button data-f="nonprod" aria-pressed="false">Non-production</button><button data-f="predicted" aria-pressed="false">Predicted</button></div></div>
-<div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Host</th><th>Environment</th><th>Inventory</th><th>Ownership</th><th>Technology</th><th>Flags</th></tr></thead><tbody id="atbody"></tbody></table></div>
+<div class="vh"><p>Every host attributed to the organisation, with calibrated ownership confidence. Shadow assets are not in the customer's inventory.</p>
+  <div class="filters" id="afilters"><button data-f="all" aria-pressed="true">All</button><button data-f="shadow" aria-pressed="false">Shadow</button><button data-f="nonprod" aria-pressed="false">Non-production</button><button data-f="predicted" aria-pressed="false">Predicted</button></div></div>
+<div class="card tw" style="padding:6px 10px"><table><thead><tr><th>Host</th><th>Environment</th><th>Inventory</th><th>Ownership</th><th>Technology</th><th>Flags</th></tr></thead><tbody id="atbody"></tbody></table></div>
 <div class="card" style="margin-top:16px" id="lookalikes"></div>
 </section>
 
 <section id="apis" class="view" hidden>
-<div class="vh"><div><h2>API inventory</h2><p>REST, SOAP and GraphQL endpoints from JavaScript bundles, archived URLs and exposed specifications. Endpoints not described in any specification are shadow APIs.</p></div></div>
-<div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Endpoint</th><th>Type</th><th>Version</th><th>Auth</th><th>Documented</th><th>Exposure</th><th>Risk</th></tr></thead><tbody id="apitbody"></tbody></table></div>
+<div class="vh"><p>REST, SOAP and GraphQL endpoints from JavaScript bundles, archived URLs and exposed specifications. Endpoints not described in any specification are shadow APIs.</p></div>
+<div class="card tw" style="padding:6px 10px"><table><thead><tr><th>Endpoint</th><th>Type</th><th>Version</th><th>Auth</th><th>Documented</th><th>Exposure</th><th>Risk</th></tr></thead><tbody id="apitbody"></tbody></table></div>
 </section>
 
 <section id="findings" class="view" hidden>
 <style>
-.sumbar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:16px;padding:14px 16px}.sumbar .big{font-size:20px;font-weight:600}
-details.cve{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
-details.cve summary{list-style:none;cursor:pointer;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center}
-details.cve summary::-webkit-details-marker{display:none}details.cve[open] summary{border-bottom:1px solid var(--line)}
-.cid{font-family:var(--mono);font-weight:500}.cprod{color:var(--muted);font-size:13.5px}.badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.cbody{padding:14px 16px;display:grid;grid-template-columns:1.3fr 1fr;gap:20px}@media(max-width:820px){.cbody{grid-template-columns:1fr}}
-.cbody h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
-.pre{list-style:none;margin:0;padding:0}.pre li{display:grid;grid-template-columns:86px 1fr;gap:10px;padding:8px 0;border-top:1px solid #E7ECEE;font-size:14px}
-.pre li:first-child{border-top:0}.pre .ev{display:block;color:var(--muted);font-family:var(--mono);font-size:12.5px;margin-top:2px}
-.fac{display:grid;grid-template-columns:170px 1fr 40px;gap:8px;align-items:center;font-size:13px;margin:5px 0}.fac .bar{width:100%;margin:0}
-.gap{margin-top:10px;background:var(--amber-soft);border:1px solid #E7D49A;border-radius:8px;padding:8px 12px;font-size:13.5px}
-.expo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:11px 0;border-top:1px solid var(--line);align-items:center}.expo:first-child{border-top:0}
+.sumbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:16px}
+.sumbar .big{font-family:var(--mono);font-size:22px;font-weight:700}
+.sumbar .arrow{color:var(--cyan);font-size:20px}
+details.cve{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;margin-bottom:10px;border-left:3px solid var(--vc,var(--line2))}
+details.cve summary{list-style:none;cursor:pointer;padding:13px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center}
+details.cve summary::-webkit-details-marker{display:none}
+details.cve[open] summary{border-bottom:1px solid var(--line)}
+.cid{font-family:var(--mono);font-weight:700;color:var(--ink)} .cprod{color:var(--muted);font-size:13px}
+.badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cbody{padding:14px 16px;display:grid;grid-template-columns:1.3fr 1fr;gap:22px}
+@media(max-width:900px){.cbody{grid-template-columns:1fr}}
+.cbody h4{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--dim)}
+.pre{list-style:none;margin:0;padding:0}
+.pre li{display:grid;grid-template-columns:84px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+.pre li:first-child{border-top:0}
+.pre .ev{display:block;color:var(--dim);font-family:var(--mono);font-size:12px;margin-top:2px}
+.fac{display:grid;grid-template-columns:170px 1fr 40px;gap:8px;align-items:center;font-size:12.5px;margin:6px 0}
+.fac .bar{width:100%;margin:0} .fac .mono{color:var(--muted)}
+.score{font-family:var(--mono);font-size:15px;margin-top:10px}
+.gap{margin-top:10px;background:var(--amber-s);border:1px solid rgba(251,191,36,.3);color:#FCD98A;border-radius:8px;padding:8px 12px;font-size:13px}
+.expo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:11px 0;border-top:1px solid var(--line);align-items:center}
+.expo:first-child{border-top:0}
 </style>
-<div class="vh"><div><h2>Vulnerabilities and exposures</h2><p>Version matching proposes CVE candidates. TRACE then checks each CVE's real preconditions against collected evidence before it counts.</p></div>
+<div class="vh"><p>Version matching proposes CVE candidates. TRACE checks each CVE's real preconditions against collected evidence before it counts.</p>
   <div class="filters" id="cfilters"><button data-f="flagged" aria-pressed="true">Applies</button><button data-f="all" aria-pressed="false">All candidates</button></div></div>
 <div class="card sumbar" id="sumbar"></div>
 <div id="cvelist"></div>
-<div class="card" style="margin-top:16px"><h3 style="font-size:16px;margin-bottom:6px">Exposures (misconfigurations)</h3><div id="expolist"></div></div>
+<div class="card" style="margin-top:16px"><h3>Exposures and misconfigurations</h3><div id="expolist"></div></div>
 </section>
 
 <section id="vendors" class="view" hidden>
-<div class="vh"><div><h2>Third parties</h2><p>Vendors found from CNAME records, mail and SPF records, nameservers and the scripts each page loads. Risk reflects how critical the vendor is and how many assets depend on it.</p></div></div>
-<div class="card tw" style="padding:4px 8px"><table><thead><tr><th>Vendor</th><th>Category</th><th>How it connects</th><th>Assets</th><th>Risk</th><th></th></tr></thead><tbody id="vtbody"></tbody></table></div>
+<div class="vh"><p>Vendors found from CNAME records, mail and SPF records, nameservers and the scripts each page loads. Risk reflects criticality and how many assets depend on the vendor.</p></div>
+<div class="card tw" style="padding:6px 10px"><table><thead><tr><th>Vendor</th><th>Category</th><th>Connects via</th><th>Assets</th><th>Risk</th><th></th></tr></thead><tbody id="vtbody"></tbody></table></div>
 </section>
 
 <section id="graph" class="view" hidden>
 <style>
-.gwrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}@media(max-width:1000px){.gwrap{grid-template-columns:1fr}}
-.gcanvas{overflow:auto;max-height:78vh;padding:4px}.gcanvas svg{display:block;min-width:860px;width:100%;height:auto}
-.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);padding:8px 8px 4px}
-.legend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1.5px solid}
-.side h3{font-size:15px;margin:0 0 8px}.side .lst{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
-.side .it{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;font-size:13.5px}
-.side .it:hover{border-color:var(--teal)}.side .it[aria-pressed="true"]{border-color:var(--orange);background:var(--orange-soft)}
-.gmsg{margin-top:8px;border-radius:8px;padding:10px 12px;font-size:13.5px;background:#EEF2F1}.gmsg.warn{background:var(--orange-soft)}
-.gn{cursor:pointer}.gn rect{stroke-width:1.5}.gn text{font-family:var(--sans);font-size:12px;pointer-events:none;fill:var(--ink)}.gn:hover rect{stroke-width:2.5}
-.n-asset rect{fill:#fff;stroke:var(--teal)}.n-shadow rect{fill:var(--orange-soft);stroke:var(--orange);stroke-dasharray:5 3}
-.n-vendor rect{fill:var(--amber-soft);stroke:var(--amber)}.n-tech rect{fill:#EEF2F1;stroke:#7B8794}.n-cve rect{fill:var(--red-soft);stroke:var(--red)}
-.n-jewel rect{fill:var(--navy);stroke:var(--navy)}.n-jewel text{fill:#fff;font-weight:600}.n-cve text,.n-tech text{font-family:var(--mono);font-size:11px}
-.ed{fill:none;stroke:#9AA6B2;stroke-width:1.4}.ed.inf{stroke-dasharray:6 4}.edhit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
-.gdim .gn,.gdim .ed{opacity:.2}.gdim .gn.on,.gdim .ed.on{opacity:1}.ed.on{stroke:var(--orange);stroke-width:3}.gn.on rect{stroke:var(--orange);stroke-width:3}
-.col-h{font-family:var(--sans);font-size:11px;fill:#586577;letter-spacing:.08em}
+.gwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+@media(max-width:1100px){.gwrap{grid-template-columns:1fr}}
+.gcard{padding:8px;background:rgba(1,8,6,.9);background-image:linear-gradient(rgba(46,230,166,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(46,230,166,.045) 1px,transparent 1px);background-size:28px 28px}
+.gcanvas{overflow:auto;max-height:80vh}
+.gcanvas svg{display:block;min-width:760px;width:100%;height:auto}
+.glegend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);padding:10px 8px 4px}
+.glegend i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;border:1.5px solid}
+.side2 h3{margin-top:4px}
+.lst{display:flex;flex-direction:column;gap:6px;margin-bottom:18px}
+.it{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 11px;cursor:pointer;font-size:13px}
+.it:hover{border-color:var(--cyan)}
+.it[aria-pressed="true"]{border-color:var(--red);background:var(--red-s);box-shadow:0 0 0 1px rgba(251,90,114,.3)}
+.it .mono{color:var(--red)}
+.gmsg{margin-top:8px;border-radius:9px;padding:10px 12px;font-size:13px;background:rgba(46,230,166,.06);border:1px solid var(--line)}
+.gmsg.warn{background:var(--red-s);border-color:rgba(251,90,114,.4)}
+.gn{cursor:pointer}.gn rect{stroke-width:1.4;transition:stroke-width .15s}
+.gn text{font-family:var(--mono);font-size:11px;pointer-events:none;fill:var(--ink)}
+.gn:hover rect{stroke-width:2.4}
+.n-asset rect{fill:#0A2019;stroke:var(--cyan)} .n-shadow rect{fill:#1E1430;stroke:var(--violet);stroke-dasharray:5 3}
+.n-vendor rect{fill:#251C0A;stroke:var(--amber)} .n-tech rect{fill:#0C1E18;stroke:#4F7A6C}
+.n-cve rect{fill:#2A0F18;stroke:var(--red)} .n-jewel rect{fill:#2A0F18;stroke:var(--red);stroke-width:2.2;filter:url(#glowR)}
+.n-jewel text{font-family:var(--sans);font-weight:700;font-size:12.5px}
+.ed{fill:none;stroke:#1E4A3E;stroke-width:1.3}.ed.inf{stroke-dasharray:5 4}
+.edhit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer}
+.gdim .gn,.gdim .ed{opacity:.16}.gdim .gn.on,.gdim .ed.on{opacity:1}
+.ed.on{stroke:var(--red);stroke-width:2.6;stroke-dasharray:7 6;animation:flow .7s linear infinite;filter:url(#glowR)}
+.gn.on rect{stroke:var(--red);stroke-width:2.6;filter:url(#glowR)}
+@keyframes flow{to{stroke-dashoffset:-13}}
+.col-h{font-family:var(--mono);font-size:10.5px;fill:var(--dim);letter-spacing:.14em}
+.jpulse{fill:none;stroke:var(--red);stroke-width:1.5;opacity:.5;animation:jp 2.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes jp{from{opacity:.55;transform:scale(1)}to{opacity:0;transform:scale(1.35)}}
 </style>
-<div class="vh"><div><h2>Attack surface graph</h2><p>Every node and edge carries evidence. Solid lines are observed; dashed lines are inferred. Click anything to open its evidence.</p></div></div>
+<div class="vh"><p>Every node and edge carries evidence. Solid lines are observed, dashed are inferred. Pick a path or simulate a vendor breach to light up its route.</p></div>
 <div class="gwrap">
-  <div class="card" style="padding:8px">
+  <div class="card gcard">
     <div class="gcanvas"><svg id="gsvg" role="group" aria-label="Attack surface graph"></svg></div>
-    <div class="legend"><span><i style="background:#fff;border-color:var(--teal)"></i>Known asset</span><span><i style="background:var(--orange-soft);border-color:var(--orange);border-style:dashed"></i>Shadow asset</span><span><i style="background:var(--amber-soft);border-color:var(--amber)"></i>Third party</span><span><i style="background:#EEF2F1;border-color:#7B8794"></i>Technology</span><span><i style="background:var(--red-soft);border-color:var(--red)"></i>CVE that applies</span><span><i style="background:var(--navy);border-color:var(--navy)"></i>Crown jewel</span></div>
+    <div class="glegend"><span><i style="background:#0A2019;border-color:var(--cyan)"></i>Known asset</span><span><i style="background:#1E1430;border-color:var(--violet);border-style:dashed"></i>Shadow asset</span><span><i style="background:#251C0A;border-color:var(--amber)"></i>Third party</span><span><i style="background:#0C1E18;border-color:#4F7A6C"></i>Technology</span><span><i style="background:#2A0F18;border-color:var(--red)"></i>CVE that applies / crown jewel</span></div>
     <div class="gmsg" id="gmsg">Select an attack path or simulate a vendor compromise.</div>
   </div>
-  <div class="side"><h3>Attack paths</h3><div class="lst" id="pathlist"></div>
-    <h3>Simulate a vendor compromise</h3><div class="lst" id="vendlist"></div>
-    <p class="note">Blast radius follows the attack graph from the vendor to every asset and crown jewel it can reach.</p></div>
+  <div class="side2"><div class="card"><h3>Attack paths</h3><div class="lst" id="pathlist"></div>
+    <h3>Simulate a vendor breach</h3><div class="lst" id="vendlist"></div>
+    <p class="note">Blast radius follows the attack graph from the vendor to every asset and crown jewel it can reach.</p></div></div>
 </div>
 </section>
 
 <section id="remediation" class="view" hidden>
 <style>
-.rgrid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}@media(max-width:900px){.rgrid{grid-template-columns:1fr}}
+.rgrid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:start}
+@media(max-width:1000px){.rgrid{grid-template-columns:1fr}}
 .fix{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
-.fix:first-of-type{border-top:0}.fix input{margin-top:4px;width:17px;height:17px;accent-color:var(--teal)}.fix .br{color:var(--muted);font-size:13px}
-.risk{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.risk .big{font-size:44px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
-.risk .big.after{color:var(--teal)}.risk .arrow{font-size:26px;color:var(--muted)}
-.pl{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px}.pl:first-child{border-top:0}
-.pl.cut{color:var(--muted);text-decoration:line-through}.pl .pp{font-variant-numeric:tabular-nums}
-.chart text{font-family:var(--sans);font-size:11.5px;fill:var(--muted)}.chart .ax{stroke:#9AA6B2}.chart .gr{stroke:#E2E8EA}
-.chart .ln{fill:none;stroke:var(--teal);stroke-width:2.5}.chart .pt{fill:var(--teal);stroke:#fff;stroke-width:2}.chart .lb{fill:var(--ink);font-weight:600}
+.fix:first-of-type{border-top:0}
+.fix input{margin-top:3px;width:17px;height:17px;accent-color:#2EE6A6}
+.fix .br{color:var(--dim);font-size:12.5px}
+.risk{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+.risk .big{font-family:var(--mono);font-size:48px;font-weight:700;line-height:1}
+.risk .big.before{color:var(--red);text-shadow:0 0 18px rgba(251,90,114,.35)}
+.risk .big.after{color:var(--green);text-shadow:0 0 18px rgba(52,211,153,.35)}
+.risk .arrow{font-size:26px;color:var(--dim)}
+.pl{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.pl:first-child{border-top:0}
+.pl.cut{color:var(--dim);text-decoration:line-through}
+.pl .pp{font-family:var(--mono);color:var(--red)} .pl.cut .pp{color:var(--green)}
+.chart text{font-family:var(--mono);font-size:10.5px;fill:var(--dim)}
+.chart .ax{stroke:var(--line2)} .chart .gr{stroke:#0F2A23}
+.chart .ln{fill:none;stroke:var(--cyan);stroke-width:2.5;filter:url(#glowC)}
+.chart .area{fill:url(#areaG)}
+.chart .pt{fill:#050913;stroke:var(--cyan);stroke-width:2}
+.chart .lb{fill:var(--ink);font-weight:700}
 </style>
-<div class="vh"><div><h2>Remediation lab</h2><p>Tick fixes to see which attack paths they cut. Each fix has an effort cost; the optimiser picks the cheapest set that removes the most modelled risk.</p></div>
+<div class="vh"><p>Tick fixes to see which attack paths they cut. Each fix has an effort cost; the optimiser picks the cheapest set that removes the most modelled risk.</p>
   <div style="display:flex;gap:8px"><button class="btn" id="applyplan">Apply recommended plan</button><button class="btn ghost" id="clearfix">Clear</button></div></div>
 <div class="rgrid">
-  <div class="card"><h3 style="font-size:16px;margin-bottom:6px">Candidate fixes</h3><div id="fixlist"></div></div>
+  <div class="card"><h3>Candidate fixes</h3><div id="fixlist"></div></div>
   <div style="display:flex;flex-direction:column;gap:16px">
-    <div class="card"><h3 style="font-size:16px;margin-bottom:10px" id="riskh">Modelled risk to crown jewels</h3>
-      <div class="risk"><span class="big" id="rbefore"></span><span class="arrow" aria-hidden="true">→</span><span class="big after" id="rafter"></span></div>
-      <p class="note" id="rnote" style="margin:6px 0 12px"></p><div id="rpaths"></div></div>
-    <div class="card"><h3 style="font-size:16px;margin-bottom:4px">Recommended plan: effort vs risk removed</h3>
-      <p class="note" style="margin:0 0 6px">Greedy weighted set cover: the most risk removed per unit of effort at each step.</p>
-      <svg class="chart" id="pareto" viewBox="0 0 520 260" role="img" aria-label="Cumulative effort against share of modelled risk removed"></svg></div>
+    <div class="card"><h3>Modelled risk to crown jewels</h3>
+      <div class="risk"><span class="big before" id="rbefore"></span><span class="arrow" aria-hidden="true">→</span><span class="big after" id="rafter"></span></div>
+      <p class="note" id="rnote" style="margin:8px 0 12px"></p><div id="rpaths"></div></div>
+    <div class="card"><h3>Recommended plan: effort vs risk removed</h3>
+      <svg class="chart" id="pareto" viewBox="0 0 520 260" role="img" aria-label="Cumulative effort against share of modelled risk removed"></svg>
+      <p class="note" style="margin:4px 0 0">Greedy weighted set cover: the most risk removed per unit of effort at each step.</p></div>
   </div>
 </div>
 </section>
 
 <section id="benchmark" class="view" hidden>
 <style>
-.bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:16px}
-.bm .n{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.1}.bm .l{color:var(--muted);font-size:13px;margin-top:4px}
-.bm .k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--teal);font-weight:600;margin-bottom:4px}
-.cmp{display:grid;grid-template-columns:130px 1fr 60px;gap:10px;align-items:center;font-size:14px;margin:8px 0}
-.cmp .b{height:16px;border-radius:4px;background:#E2E8EA;overflow:hidden}.cmp .b i{display:block;height:100%}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px}
+.bm .k{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--cyan);font-weight:600}
+.bm .n{font-family:var(--mono);font-size:28px;font-weight:700;line-height:1.2;margin-top:6px}
+.bm .l{color:var(--dim);font-size:12.5px;margin-top:4px}
+.b2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:1000px){.b2{grid-template-columns:1fr}}
+.cmp{display:grid;grid-template-columns:140px 1fr 56px;gap:10px;align-items:center;font-size:13.5px;margin:10px 0}
+.cmp .b{height:16px;border-radius:4px;background:#123028;overflow:hidden}.cmp .b i{display:block;height:100%;transition:width 1s ease-out}
+.cmp .mono{text-align:right}
 </style>
-<div class="vh"><div><h2>Benchmark</h2><p id="bmsub">Measured against the Acme Lab ground truth.</p></div></div>
+<div class="vh"><p id="bmsub">Measured against the Acme Lab ground truth.</p></div>
 <div class="bgrid" id="bmtiles"></div>
-<div class="two">
-  <div class="card"><h3 style="font-size:16px;margin-bottom:8px">CVE mapping: version matching vs TRACE</h3><div id="bmcve"></div></div>
-  <div class="card"><h3 style="font-size:16px;margin-bottom:8px">Details</h3><div class="tw"><table><tbody id="bmtable"></tbody></table></div></div>
+<div class="b2">
+  <div class="card"><h3>CVE precision: version matching vs TRACE</h3><div id="bmcve"></div></div>
+  <div class="card"><h3>Details</h3><div class="tw"><table><tbody id="bmtable"></tbody></table></div></div>
 </div>
 <p class="note" id="bmcaveat" style="margin-top:12px"></p>
 </section>
 </main>
+<div class="note" id="foot" style="padding:0 28px 28px"></div>
+</div>
+</div>
 
 <style>
-.drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(14,26,43,.12);z-index:20;display:flex;flex-direction:column}
-.drawer[hidden]{display:none}.dh{display:flex;justify-content:space-between;gap:12px;align-items:start;padding:16px 18px;border-bottom:1px solid var(--line)}
-.dh h3{font-size:17px;word-break:break-word}.dh .sub{color:var(--muted);font-size:13px;margin-top:2px}
-.dh button{background:none;border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}.db{padding:16px 18px;overflow-y:auto}
-.db h4{margin:18px 0 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.db h4:first-child{margin-top:0}
-.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14px;margin:0}.kv dt{color:var(--muted)}.kv dd{margin:0}
-.evi{border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:#F8FAF9}
-.evi .s{font-size:12px;font-weight:600;color:var(--teal);text-transform:uppercase;letter-spacing:.04em}.evi .r{font-family:var(--mono);font-size:12.5px;word-break:break-word;margin-top:2px}
-.evi .t{color:var(--muted);font-size:12px;margin-top:3px}.ft{display:grid;grid-template-columns:1fr 80px 46px;gap:8px;align-items:center;font-size:13px;margin:5px 0}.ft .bar{width:100%;margin:0}
-.fbtns{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}.fbmsg{font-size:13px;color:var(--teal);margin-top:8px}
-.foot{max-width:1280px;margin:0 auto;padding:0 16px 32px;color:var(--muted);font-size:12.5px}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:#05130F;border-left:1px solid var(--line2);box-shadow:-20px 0 40px rgba(0,0,0,.5);z-index:30;display:flex;flex-direction:column;animation:slide .22s ease-out}
+@keyframes slide{from{transform:translateX(30px);opacity:0}}
+.drawer[hidden]{display:none}
+.dh{display:flex;justify-content:space-between;gap:12px;align-items:start;padding:18px 20px;border-bottom:1px solid var(--line)}
+.dh h3{font-family:var(--mono);font-size:15px;word-break:break-word}
+.dh .sub{color:var(--muted);font-size:12.5px;margin-top:3px}
+.db{padding:16px 20px;overflow-y:auto}
+.db h4{margin:20px 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--dim)}
+.db h4:first-child{margin-top:0}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:7px 12px;font-size:13.5px;margin:0}
+.kv dt{color:var(--dim)} .kv dd{margin:0}
+.evi{border:1px solid var(--line);border-left:2px solid var(--cyan);border-radius:8px;padding:9px 11px;margin-bottom:8px;background:#020B08}
+.evi .s{font-size:10.5px;font-weight:600;color:var(--cyan);text-transform:uppercase;letter-spacing:.08em}
+.evi .r{font-family:var(--mono);font-size:12px;word-break:break-word;margin-top:3px;color:#C6E4D8}
+.evi .t{color:var(--dim);font-size:11.5px;margin-top:3px}
+.ft{display:grid;grid-template-columns:1fr 80px 48px;gap:8px;align-items:center;font-size:12.5px;margin:6px 0}
+.ft .bar{width:100%;margin:0}
+.fbtns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.fbmsg{font-size:12.5px;color:var(--green);margin-top:8px}
+.overlay{position:fixed;inset:0;background:rgba(1,6,4,.74);backdrop-filter:blur(4px);z-index:40;display:flex;align-items:center;justify-content:center}
+.overlay[hidden]{display:none}
+.scanbox{width:min(460px,92vw);background:#05130F;border:1px solid rgba(46,230,166,.4);border-radius:14px;padding:22px;box-shadow:0 0 40px rgba(46,230,166,.15)}
+.scanbox h3{font-size:16px;margin-bottom:4px}
+.stage{display:flex;align-items:center;gap:10px;padding:6px 0;font-family:var(--mono);font-size:13px;color:var(--dim)}
+.stage i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--dim);flex:none}
+.stage.run{color:var(--cyan)}.stage.run i{border-color:var(--cyan);border-top-color:transparent;animation:spin .7s linear infinite}
+.stage.done{color:var(--ink)}.stage.done i{background:var(--green);border-color:var(--green)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;right:20px;bottom:20px;z-index:50;background:#05130F;border:1px solid rgba(46,230,166,.45);border-radius:10px;padding:12px 16px;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;gap:12px;align-items:center;animation:slide .25s ease-out}
+.toast[hidden]{display:none}
 </style>
 <aside class="drawer" id="drawer" aria-label="Evidence" hidden>
-  <div class="dh"><div><h3 id="dtitle"></h3><div class="sub" id="dsub"></div></div><button id="dclose" aria-label="Close evidence panel">Close</button></div>
+  <div class="dh"><div><h3 id="dtitle"></h3><div class="sub" id="dsub"></div></div><button class="btn ghost" id="dclose" aria-label="Close evidence panel">Close</button></div>
   <div class="db" id="dbody"></div>
 </aside>
-<div class="foot" id="foot"></div>
+<div class="overlay" id="overlay" hidden><div class="scanbox" role="status" aria-live="polite"><h3>Running scan</h3><p class="note" style="margin:0 0 12px">Replaying recorded observations through every engine.</p><div id="stages"></div></div></div>
+<div class="toast" id="toast" hidden><span id="toasttxt"></span><button class="btn" id="toastbtn">Load</button></div>
 
 <script>
 (function(){
 var $=function(s){return document.querySelector(s)},$$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function pct(n){return Math.round(n*100)+'%'}
-function short(h){return String(h).replace(/\.acme-lab\.example$/,'')}
-var API=true, R=null, BM=null, SCANS=[], STATIC_BASE='snapshot/';
+var APEX='.acme-lab.example';function short(h){return String(h).replace(APEX,'')}
+var API=true,R=null,BM=null,SCANS=[],STATIC_BASE='snapshot/',termTimer=null,pollTimer=null;
+var RM=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- data access: live API, or a static snapshot when hosted without a backend ---------- */
-function getJSON(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+/* ---------- data: live API, or a saved snapshot when hosted without a backend ---------- */
+function getJSON(u){return fetch(u,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
 function postJSON(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||r.status);return j})})}
 function loadScans(){return getJSON('api/scans').then(function(s){API=true;return s}).catch(function(){API=false;return getJSON(STATIC_BASE+'scans.json')})}
 function loadScan(id){return API?getJSON('api/scans/'+id):getJSON(STATIC_BASE+id+'.json')}
 function loadBench(){return (API?getJSON('api/benchmark'):getJSON(STATIC_BASE+'benchmark.json')).catch(function(){return null})}
 
 function chip(t,c){return '<span class="chip '+c+'">'+esc(t)+'</span>'}
-function envChip(e){return chip(e,{Production:'c-teal',UAT:'c-orange',Development:'c-orange',QA:'c-amber',Testing:'c-amber',Sandbox:'c-amber'}[e]||'c-grey')}
+var ENVC={Production:'c-cyan',UAT:'c-violet',Development:'c-orange',QA:'c-amber',Testing:'c-amber',Sandbox:'c-grey'};
+var ENVHEX={Production:'#22D3EE',UAT:'#A78BFA',Development:'#FB923C',QA:'#FBBF24',Testing:'#EAB308',Sandbox:'#64748B'};
+function envChip(e){return chip(e,ENVC[e]||'c-grey')}
 function verdictChip(v){return chip(v,{Applicable:'c-red',Likely:'c-amber','Not applicable':'c-green',Unknown:'c-grey'}[v])}
 function riskChip(r){return chip(r,{Low:'c-green',Medium:'c-amber',High:'c-red',Critical:'c-red'}[r]||'c-grey')}
 function barHtml(v){return '<span class="bar"><i style="width:'+Math.round(v*100)+'%"></i></span>'}
 function asset(h){return R.assets.filter(function(a){return a.host===h})[0]}
+function countUp(el,to,suffix){if(RM){el.textContent=to+(suffix||'');return}var t0=null,d=900;function f(t){if(!t0)t0=t;var k=Math.min(1,(t-t0)/d);el.textContent=Math.round(to*(1-Math.pow(1-k,3)))+(suffix||'');if(k<1)requestAnimationFrame(f)}requestAnimationFrame(f)}
 
 /* ---------- drawer ---------- */
 var fbTarget=null;
@@ -269,157 +424,195 @@ function openDrawer(o){
   if(o.html)h+=o.html;
   if(o.text)h+='<h4>Note</h4><p style="margin:0">'+esc(o.text)+'</p>';
   if(o.ev&&o.ev.length)h+='<h4>Evidence</h4>'+o.ev.map(function(e){return '<div class="evi"><div class="s">'+esc(String(e.source).replace(/_/g,' '))+'</div><div class="r">'+esc(e.raw)+'</div><div class="t">Observed '+esc(e.observed_at)+'</div></div>'}).join('');
-  if(o.feedback){fbTarget=o.feedback;h+='<h4>Analyst feedback</h4><div class="fbtns"><button class="btn" data-fb="confirm">Confirm</button><button class="btn ghost" data-fb="reject">Reject</button></div><div class="fbmsg" id="fbmsg"></div><p class="note">Feedback is stored as a label to retrain attribution and recalibrate confidence.</p>'}
+  if(o.feedback){fbTarget=o.feedback;h+='<h4>Analyst feedback</h4><div class="fbtns"><button class="btn" data-fb="confirm">Confirm ownership</button><button class="btn ghost" data-fb="reject">Reject</button></div><div class="fbmsg" id="fbmsg"></div><p class="note">Stored as a label to retrain attribution and recalibrate confidence.</p>'}
   if(o.btns)h+='<div class="fbtns">'+o.btns+'</div>';
   $('#dbody').innerHTML=h;$('#drawer').hidden=false;
   $$('[data-fb]').forEach(function(b){b.addEventListener('click',function(){var lab=b.getAttribute('data-fb');
     if(!API){$('#fbmsg').textContent='Static demo: feedback is saved only when TRACE runs with its API.';return}
-    postJSON('api/feedback',{scan_id:R.scan_id,target:fbTarget,label:lab}).then(function(){$('#fbmsg').textContent='Saved: '+lab+'ed. It will be used at the next model refit.'}).catch(function(e){$('#fbmsg').textContent='Could not save: '+e.message})})});
+    postJSON('api/feedback',{scan_id:R.scan_id,target:fbTarget,label:lab}).then(function(){$('#fbmsg').textContent='Saved ('+lab+'). Used at the next model refit.'}).catch(function(e){$('#fbmsg').textContent='Could not save: '+e.message})})});
   if(o.after)o.after();
 }
 function closeDrawer(){$('#drawer').hidden=true}
 $('#dclose').addEventListener('click',closeDrawer);document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDrawer()});
 
-function assetDrawer(h){var a=asset(h);if(!a)return;
-  var feats='';
+function assetDrawer(h){var a=asset(h);if(!a)return;var feats='';
   if(a.reasons&&a.reasons.length){var mx=Math.max.apply(null,a.reasons.map(function(r){return r[1]}))||1;
     feats='<h4>Why TRACE believes this is ours (SHAP)</h4>'+a.reasons.map(function(r){return '<div class="ft"><span>'+esc(r[0])+'</span><span class="bar"><i style="width:'+Math.round(r[1]/mx*100)+'%"></i></span><span class="mono">+'+r[1].toFixed(2)+'</span></div>'}).join('');
     if(a.against&&a.against.length)feats+='<p class="note" style="margin:6px 0 0">Against: '+a.against.map(function(r){return esc(r[0])}).join(', ')+'</p>'}
   var votes=Object.keys(a.labelling_votes||{}).map(function(k){return k.replace('LF_','')+' '+(a.labelling_votes[k]>0?'+':'−')}).join(', ');
   openDrawer({title:a.host,sub:a.known?'In the customer inventory':'Shadow asset: not in the customer inventory',
-    rows:[['Ownership',pct(a.confidence)+' calibrated'+(a.known?' (seed)':'')],['Environment',envChip(a.environment)+' '+pct(a.env_confidence)],['Environment cues',esc((a.env_cues||[]).join('; '))],
+    rows:[['Ownership',pct(a.confidence)+' calibrated'+(a.known?' (seed)':'')],['Environment',envChip(a.environment)+' '+pct(a.env_confidence)],['Cues',esc((a.env_cues||[]).join('; '))],
       ['Technology',esc((a.technologies||[]).join(', ')||'None detected')],['Found by',esc((a.sources||[]).join(', '))]]
-      .concat(a.prod_twin?[['Prod Twin','Copy of '+esc(a.prod_twin.twin_of)+' ('+pct(a.prod_twin.similarity)+' page similarity)']]:[])
-      .concat(votes?[['Weak-label votes',esc(votes)]]:[]),
+      .concat(a.prod_twin?[['Prod Twin','Copy of '+esc(a.prod_twin.twin_of)+' ('+pct(a.prod_twin.similarity)+' similar)']]:[])
+      .concat(votes?[['Weak-label votes','<span class="mono">'+esc(votes)+'</span>']]:[]),
     html:feats,ev:a.evidence,feedback:a.known?null:a.host})}
 
 /* ---------- overview ---------- */
-function edgeLabel(e){var k=e[2];if(k.indexOf('@')<0)return k;var t=k.split('@')[0];return t}
-function pathName(p){var first=p.edges[0];var k=first[2],out=[];
-  p.edges.forEach(function(e){var k=e[2];
+function jewelName(id){var j=(R.jewels||[]).filter(function(x){return x.id===id})[0];return j?j.name.toLowerCase():id}
+function pathName(p){var out=[];p.edges.forEach(function(e){var k=e[2];
     if(e[0]==='internet'&&k.indexOf('compromise@')===0)out.push(k.slice(11)+' compromised');
     else if(e[0]==='internet'){var f=R.findings.filter(function(x){return x.key===k})[0];out.push((f?f.title:k)+' on '+short(e[1]))}
     else if(k.indexOf('script@')===0)out.push('script runs on '+short(e[1]));
     else if(k.indexOf('cdn@')===0)out.push('CDN serves '+short(e[1]));
     else if(k.indexOf('cookie@')===0)out.push('cookies reach '+short(e[1]));
-    else if(e[1].indexOf('jewel:')===0)out.push((k.indexOf('serves@')===0?'tagged dependency':k.indexOf('leak@')===0?'leaked connection detail':'shared backend')+' to '+jewelName(e[1]))});
-  return out}
-function jewelName(id){var j=(R.jewels||[]).filter(function(x){return x.id===id})[0];return j?j.name.toLowerCase():id}
-function attack(p){var e=p.edges[0][2];if(e.indexOf('compromise@')===0)return 'T1195 Supply Chain Compromise';if(e.indexOf('takeover@')===0)return 'T1584 Compromise Infrastructure';return 'T1190 Exploit Public-Facing Application'}
-function renderOverview(){var s=R.summary;
-  $('#kpis').innerHTML=[
-    ['Assets',s.assets,s.predicted_hosts+' found by prediction',''],['Shadow assets',s.shadow_assets,'not in the inventory','hot'],
-    ['Non-production',s.non_production,'reachable from the internet',''],['APIs',s.apis,s.shadow_apis+' shadow',''],
-    ['Third parties',s.third_parties,(R.takeovers.length||0)+' takeover path'+(R.takeovers.length===1?'':'s'),''],
-    ['CVEs that apply',s.cve_flagged+' of '+s.cve_candidates,s.cve_ruled_out+' ruled out by evidence',''],
-    ['Modelled jewel risk',pct(s.jewel_risk),s.attack_paths+' attack paths','hot']
-  ].map(function(k){return '<div class="card kpi '+k[3]+'"><div class="n">'+k[1]+'</div><div class="l">'+k[0]+' · '+k[2]+'</div></div>'}).join('');
-  $('#pathsh').textContent='Top attack paths to the '+((R.jewels[0]||{}).name||'crown jewel').toLowerCase();
+    else if(e[1].indexOf('jewel:')===0)out.push((k.indexOf('serves@')===0?'tagged dependency':k.indexOf('leak@')===0?'leaked connection detail':'shared backend')+' to '+jewelName(e[1]))});return out}
+function attack(p){var e=p.edges[0][2];if(e.indexOf('compromise@')===0)return 'T1195 · Supply Chain Compromise';if(e.indexOf('takeover@')===0)return 'T1584 · Compromise Infrastructure';return 'T1190 · Exploit Public-Facing Application'}
+function drawGauge(v){var cx=120,cy=122,r=92,L=Math.PI*r;var col=v>=.66?'#FB5A72':v>=.33?'#FBBF24':'#34D399';
+  var ticks='';for(var i=0;i<=10;i++){var a=Math.PI*(1-i/10),x1=cx+Math.cos(a)*(r+12),y1=cy-Math.sin(a)*(r+12),x2=cx+Math.cos(a)*(r+18),y2=cy-Math.sin(a)*(r+18);ticks+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#1D4238" stroke-width="1.5"/>'}
+  $('#gauge').innerHTML='<defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#34D399"/><stop offset=".5" stop-color="#FBBF24"/><stop offset="1" stop-color="#FB5A72"/></linearGradient><filter id="gglow"><feGaussianBlur stdDeviation="3"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>'+ticks+
+    '<path d="M28 122 A92 92 0 0 1 212 122" fill="none" stroke="#0F2A23" stroke-width="14" stroke-linecap="round"/>'+
+    '<path class="garc" d="M28 122 A92 92 0 0 1 212 122" fill="none" stroke="url(#gg)" stroke-width="14" stroke-linecap="round" filter="url(#gglow)" stroke-dasharray="'+L+'" stroke-dashoffset="'+L+'" id="garc"/>'+
+    '<text class="gv" x="120" y="112" text-anchor="middle" id="gval" fill="'+col+'">0%</text><text class="gl" x="120" y="138" text-anchor="middle">'+(v>=.66?'HIGH':v>=.33?'ELEVATED':'LOW')+' · MODELLED</text>';
+  requestAnimationFrame(function(){requestAnimationFrame(function(){$('#garc').style.strokeDashoffset=L*(1-v)})});
+  countUp($('#gval'),Math.round(v*100),'%');
+  $('#gaugenote').textContent=R.summary.attack_paths+' attack paths reach the '+((R.jewels[0]||{}).name||'crown jewel').toLowerCase()+'.'}
+function renderOverview(){var s=R.summary;drawGauge(s.jewel_risk);
+  var K=[['Assets',s.assets,s.predicted_hosts+' found by prediction','var(--cyan)'],['Shadow assets',s.shadow_assets,'not in the inventory','var(--violet)'],
+    ['Non-production',s.non_production,'reachable from the internet','var(--orange)'],['APIs',s.apis,s.shadow_apis+' shadow','var(--cyan)'],
+    ['Third parties',s.third_parties,(R.takeovers.length||0)+' takeover path'+(R.takeovers.length===1?'':'s'),'var(--amber)'],
+    ['CVEs that apply',s.cve_flagged,'of '+s.cve_candidates+' candidates · '+s.cve_ruled_out+' ruled out','var(--red)']];
+  $('#kpis').innerHTML=K.map(function(k,i){return '<div class="card kpi" style="--accent:'+k[3]+'"><div class="k">'+k[0]+'</div><div class="n" data-n="'+k[1]+'">0</div><div class="l">'+esc(k[2])+'</div></div>'}).join('');
+  $$('#kpis .n').forEach(function(el){countUp(el,+el.getAttribute('data-n'))});
+  $('#pathsh').textContent='to the '+((R.jewels[0]||{}).name||'crown jewel').toLowerCase();
   $('#stories').innerHTML=R.paths.slice(0,4).map(function(p,i){return '<button class="story" data-i="'+i+'"><div class="t"><span>'+esc(pathName(p).join(' → '))+'</span><span class="p">'+pct(p.p)+'</span></div><div class="s">'+attack(p)+'</div></button>'}).join('');
   $$('#stories .story').forEach(function(b){b.addEventListener('click',function(){show('graph');selectPath(+b.getAttribute('data-i'))})});
+  var cands=(R.assets.length+(R.lookalikes||[]).length);
+  var F=[['Hosts attributed',R.assets.length],['Shadow assets',s.shadow_assets],['Non-production',s.non_production],['Predicted by ML',s.predicted_hosts],['Look-alikes rejected',s.lookalikes]];
+  var mx=Math.max.apply(null,F.map(function(f){return f[1]}))||1;
+  $('#funnel').innerHTML=F.map(function(f){return '<div class="fr"><span>'+f[0]+'</span><span><span class="fb" style="display:block;width:0%" data-w="'+Math.max(4,f[1]/mx*100)+'"></span></span><b>'+f[1]+'</b></div>'}).join('');
+  setTimeout(function(){$$('#funnel .fb').forEach(function(b){b.style.width=b.getAttribute('data-w')+'%'})},60);
+  var envs={};R.assets.forEach(function(a){envs[a.environment]=(envs[a.environment]||0)+1});var keys=Object.keys(ENVHEX).filter(function(k){return envs[k]});
+  $('#envbar').innerHTML=keys.map(function(k){return '<i style="width:'+(envs[k]/R.assets.length*100)+'%;background:'+ENVHEX[k]+'" title="'+k+'"></i>'}).join('');
+  $('#envlegend').innerHTML=keys.map(function(k){return '<span><i class="sw" style="background:'+ENVHEX[k]+'"></i>'+k+'<b>'+envs[k]+'</b></span>'}).join('');
   var ch=R.changes||[];
-  $('#feed').innerHTML=ch.length?ch.map(function(c){var col={high:'c-red',medium:'c-amber',low:'c-teal',info:'c-grey'}[c.severity];return '<li><span>'+chip(c.severity,col)+'</span><span>'+esc(c.detail)+'</span></li>'}).join(''):'<li><span>'+chip('baseline','c-grey')+'</span><span>This is the first scan. Run the next scan to see change detection.</span></li>'}
+  $('#feed').innerHTML=ch.length?ch.map(function(c){var col={high:'c-red',medium:'c-amber',low:'c-cyan',info:'c-grey'}[c.severity];return '<li><span>'+chip(c.severity,col)+'</span><span>'+esc(c.detail)+'</span></li>'}).join(''):'<li><span>'+chip('baseline','c-grey')+'</span><span>First scan. Run the next scan to see change detection.</span></li>';
+  playTerm()}
+
+function termLines(){var L=[],t=0,obs=R.observed_at.slice(11,19)||'00:00:00';
+  function ts(){var d=new Date('1970-01-01T'+obs+'Z');d.setMilliseconds(d.getMilliseconds()+t);t+=120+Math.floor(t%7)*40;return d.toISOString().slice(11,23)}
+  L.push([ts(),'in','trace scan --org "'+R.organisation+'" --mode '+R.mode+' --id '+R.scan_id]);
+  var own=(R.audit||[]).filter(function(a){return a.action==='verify_ownership'})[0];
+  if(own)L.push([ts(),own.allowed?'ok':'wa','scope  '+own.reason]);
+  var blocked=(R.audit||[]).filter(function(a){return !a.allowed&&a.action!=='verify_ownership'}).length;
+  var allowed=(R.audit||[]).filter(function(a){return a.allowed&&a.action!=='verify_ownership'}).length;
+  L.push([ts(),'ok','scope  '+allowed+' active checks allowed in scope'+(blocked?', '+blocked+' refused':'')]);
+  L.push([ts(),'','collect  certificate transparency, DNS, HTTP, JavaScript, archived URLs']);
+  L.push([ts(),'','attribution  '+R.assets.length+' hosts owned · '+R.summary.shadow_assets+' shadow · '+R.summary.lookalikes+' look-alike rejected']);
+  L.push([ts(),'in','predictor  '+R.predictor.queried.length+' DNS queries → '+R.predictor.hits.length+' hidden hosts: '+R.predictor.hits.map(short).join(', ')]);
+  L.push([ts(),'','environment  '+R.summary.non_production+' non-production · '+R.assets.filter(function(a){return a.prod_twin}).length+' Prod Twins']);
+  L.push([ts(),'','technology  '+R.technologies.length+' products with versions and CPE']);
+  L.push([ts(),'','apis  '+R.apis.length+' endpoints · '+R.summary.shadow_apis+' shadow']);
+  L.push([ts(),'wa','cve  '+R.summary.naive_matches+' version matches → '+R.summary.cve_flagged+' apply · '+R.summary.cve_ruled_out+' ruled out by evidence']);
+  R.cves.filter(function(c){return c.verdict==='Applicable'}).slice(0,3).forEach(function(c){L.push([ts(),'er','  ✕ '+c.cve+' applicable on '+short(c.host)+(c.kev?' [KEV]':'')])});
+  L.push([ts(),'','third-party  '+R.third_parties.length+' vendors'+(R.takeovers.length?' · takeover: '+R.takeovers.map(function(t){return short(t.host)}).join(', '):'')]);
+  L.push([ts(),'er','risk  '+R.summary.attack_paths+' attack paths · modelled jewel risk '+pct(R.summary.jewel_risk)]);
+  if(R.plan.steps.length){var s3=R.plan.steps[Math.min(4,R.plan.steps.length-1)];L.push([ts(),'ok','optimiser  '+Math.min(5,R.plan.steps.length)+' fixes, effort '+s3.cumulative_effort+' → '+pct(s3.removed_share)+' risk removed'])}
+  (R.changes||[]).slice(0,4).forEach(function(c){L.push([ts(),c.severity==='high'?'er':c.severity==='medium'?'wa':'','diff  '+c.detail])});
+  L.push([ts(),'ok','done in '+R.summary.duration_s+' s']);return L}
+function playTerm(){clearTimeout(termTimer);var el=$('#term'),L=termLines(),i=0;el.innerHTML='';
+  function step(){if(i>=L.length){el.insertAdjacentHTML('beforeend','<div class="ln"><span class="ts">$</span> <span class="cursor"></span></div>');return}
+    var l=L[i++];el.insertAdjacentHTML('beforeend','<div class="ln"><span class="ts">'+l[0]+'</span> <span class="'+l[1]+'">'+esc(l[2])+'</span></div>');el.scrollTop=el.scrollHeight;termTimer=setTimeout(step,RM?0:260)}
+  step()}
 
 /* ---------- assets ---------- */
 var afilter='all';
 function renderAssets(){var list=R.assets.filter(function(a){return afilter==='all'||(afilter==='shadow'&&a.shadow)||(afilter==='nonprod'&&a.environment!=='Production')||(afilter==='predicted'&&a.predicted)});
-  $('#atbody').innerHTML=list.map(function(a){var fl=[];if(a.prod_twin)fl.push(chip('Prod Twin','c-red'));if(a.predicted)fl.push(chip('Predicted','c-teal'));
+  $('#atbody').innerHTML=list.map(function(a){var fl=[];if(a.prod_twin)fl.push(chip('Prod Twin','c-red'));if(a.predicted)fl.push(chip('Predicted','c-cyan'));
     if((R.takeovers||[]).some(function(t){return t.host===a.host}))fl.push(chip('Takeover','c-red'));
-    return '<tr class="row" tabindex="0" data-a="'+esc(a.host)+'"><td><span class="host">'+esc(a.host)+'</span></td><td>'+envChip(a.environment)+'</td><td>'+(a.known?chip('Known','c-grey'):chip('Shadow','c-orange'))+'</td><td>'+barHtml(a.confidence)+'<span class="mono">'+pct(a.confidence)+'</span></td><td>'+esc((a.technologies||[]).slice(0,2).join(', '))+'</td><td>'+fl.join(' ')+'</td></tr>'}).join('');
+    return '<tr class="row" tabindex="0" data-a="'+esc(a.host)+'"><td><span class="host">'+esc(a.host)+'</span></td><td>'+envChip(a.environment)+'</td><td>'+(a.known?chip('Known','c-grey'):chip('Shadow','c-violet'))+'</td><td>'+barHtml(a.confidence)+'<span class="mono">'+pct(a.confidence)+'</span></td><td>'+esc((a.technologies||[]).slice(0,2).join(', '))+'</td><td>'+fl.join(' ')+'</td></tr>'}).join('');
   $$('#atbody tr').forEach(function(r){var h=r.getAttribute('data-a');r.addEventListener('click',function(){assetDrawer(h)});r.addEventListener('keydown',function(e){if(e.key==='Enter')assetDrawer(h)})});
   var L=R.lookalikes||[];
-  $('#lookalikes').innerHTML='<h3 style="font-size:16px;margin-bottom:6px">Rejected candidates that imitate the organisation</h3>'+(L.length?L.map(function(l){return '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0"><span class="mono">'+esc(l.host)+'</span><span>'+chip('Possible phishing look-alike','c-red')+'</span></div><p class="note" style="margin:0">'+esc(l.why)+'. Not attributed (it fails the analytics, registrant and network checks).</p>'}).join(''):'<p class="note">None found.</p>')}
+  $('#lookalikes').innerHTML='<h3>Rejected look-alikes</h3>'+(L.length?L.map(function(l){return '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 0"><span class="host">'+esc(l.host)+'</span>'+chip('Possible phishing look-alike','c-red')+'</div><p class="note" style="margin:2px 0 0">'+esc(l.why)+'. It fails the analytics, registrant and network checks.</p>'}).join(''):'<p class="note">None found.</p>')}
 $$('#afilters button').forEach(function(b){b.addEventListener('click',function(){afilter=b.getAttribute('data-f');$$('#afilters button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});renderAssets()})});
 
 /* ---------- apis ---------- */
-function renderApis(){$('#apitbody').innerHTML=R.apis.map(function(a,i){return '<tr class="row" tabindex="0" data-i="'+i+'"><td><span class="mono">'+esc(a.endpoint.replace('https://',''))+'</span></td><td>'+chip(a.type,'c-grey')+'</td><td>'+esc(a.version)+'</td><td>'+esc(a.auth)+'</td><td>'+(a.documented?chip('Documented','c-green'):chip('Shadow API','c-orange'))+'</td><td>'+esc(a.exposure)+'</td><td>'+riskChip(a.risk)+'</td></tr>'}).join('');
+function renderApis(){$('#apitbody').innerHTML=R.apis.map(function(a,i){return '<tr class="row" tabindex="0" data-i="'+i+'"><td><span class="host">'+esc(a.endpoint.replace('https://',''))+'</span></td><td>'+chip(a.type,'c-grey')+'</td><td class="mono">'+esc(a.version)+'</td><td>'+esc(a.auth)+'</td><td>'+(a.documented?chip('Documented','c-green'):chip('Shadow API','c-violet'))+'</td><td>'+esc(a.exposure)+'</td><td>'+riskChip(a.risk)+'</td></tr>'}).join('');
   $$('#apitbody tr').forEach(function(r){var a=R.apis[+r.getAttribute('data-i')];r.addEventListener('click',function(){openDrawer({title:a.endpoint,sub:a.type+' API',rows:[['Documented',a.documented?'Yes':'No (shadow API)'],['Auth',esc(a.auth)],['Version',esc(a.version)],['Exposure',esc(a.exposure)],['Risk',riskChip(a.risk)],['Found by',esc(a.sources.join(', '))]],ev:a.evidence})})})}
 
 /* ---------- vulnerabilities ---------- */
-var cfilter='flagged';
-var FL={E:'Exposure',A:'Asset criticality',S:'Severity',X:'Exploitability (EPSS / KEV)',B:'Business importance',C:'Calibrated confidence'};
-function factorsHtml(f){return Object.keys(FL).map(function(k){return '<div class="fac"><span>'+FL[k]+'</span><span class="bar"><i style="width:'+Math.round(f.factors[k]*100)+'%"></i></span><span class="mono">'+f.factors[k].toFixed(2)+'</span></div>'}).join('')+'<p style="margin:8px 0 0;font-weight:600">Risk score: '+Math.round(f.risk*100)+' / 100</p>'}
+var cfilter='flagged',FL={E:'Exposure',A:'Asset criticality',S:'Severity',X:'Exploitability (EPSS/KEV)',B:'Business importance',C:'Calibrated confidence'};
+function factorsHtml(f){return Object.keys(FL).map(function(k){return '<div class="fac"><span>'+FL[k]+'</span><span class="bar"><i style="width:'+Math.round(f.factors[k]*100)+'%"></i></span><span class="mono">'+f.factors[k].toFixed(2)+'</span></div>'}).join('')+'<div class="score">Risk score <b style="color:var(--red)">'+Math.round(f.risk*100)+'</b> / 100</div>'}
 function renderFindings(){var c=R.cves,cnt={Applicable:0,Likely:0,'Not applicable':0,Unknown:0};c.forEach(function(x){cnt[x.verdict]++});
   $('#sumbar').innerHTML='<span class="big">'+R.summary.naive_matches+' version matches</span><span class="arrow" aria-hidden="true">→</span><span class="big" style="color:var(--red)">'+(cnt.Applicable+cnt.Likely)+' apply</span>'+chip(cnt.Applicable+' applicable','c-red')+chip(cnt.Likely+' likely','c-amber')+chip(cnt['Not applicable']+' ruled out by evidence','c-green')+(cnt.Unknown?chip(cnt.Unknown+' unknown','c-grey'):'');
-  var sym={met:'Met',refuted:'Refuted',unknown:'Unknown'},cl={met:'c-red',refuted:'c-green',unknown:'c-grey'};
+  var sym={met:'Met',refuted:'Refuted',unknown:'Unknown'},cl={met:'c-red',refuted:'c-green',unknown:'c-grey'},VC={Applicable:'var(--red)',Likely:'var(--amber)','Not applicable':'var(--green)',Unknown:'var(--line2)'};
   var list=c.filter(function(x){return cfilter==='all'||x.verdict==='Applicable'||x.verdict==='Likely'});
   $('#cvelist').innerHTML=list.map(function(x,i){var f=R.findings.filter(function(y){return y.key===x.key})[0];
     var pre=x.preconditions.map(function(p){return '<li><span>'+chip(sym[p.status],x.verdict==='Not applicable'&&p.status==='met'?'c-grey':cl[p.status])+'</span><span>'+esc(p.text)+(p.required?'':' <span class="note">(optional)</span>')+'<span class="ev">'+esc(p.evidence)+'</span></span></li>'}).join('');
-    return '<details class="cve"'+(i===0?' open':'')+'><summary><div><div class="cid">'+x.cve+'</div><div class="cprod">'+esc(x.product_name+' '+(x.version||'(version unknown)'))+' on '+esc(x.host)+'</div></div><div class="badges">'+chip('CVSS '+x.cvss.toFixed(1),'c-grey')+chip('EPSS '+x.epss.toFixed(2),'c-grey')+(x.kev?chip('CISA KEV','c-red'):'')+verdictChip(x.verdict)+chip(pct(x.confidence)+' confidence','c-grey')+'</div></summary><div class="cbody"><div><h4>Preconditions checked against evidence</h4><ul class="pre">'+pre+'</ul>'+(x.evidence_gap?'<div class="gap">'+esc(x.evidence_gap)+'</div>':'')+'<p class="note" style="margin:10px 0 0">Fix: '+esc(x.fix)+'</p></div><div><h4>Risk factors</h4>'+(f?factorsHtml(f):'<p class="note" style="margin:0">Not scored: '+(x.verdict==='Not applicable'?'the evidence rules this CVE out.':'needs more evidence.')+'</p>')+'</div></div></details>'}).join('');
+    return '<details class="cve" style="--vc:'+VC[x.verdict]+'"'+(i===0?' open':'')+'><summary><div><div class="cid">'+x.cve+'</div><div class="cprod">'+esc(x.product_name+' '+(x.version||'(version unknown)'))+' on <span class="host">'+esc(x.host)+'</span></div></div><div class="badges">'+chip('CVSS '+x.cvss.toFixed(1),'c-grey')+chip('EPSS '+x.epss.toFixed(2),'c-grey')+(x.kev?chip('CISA KEV','c-red'):'')+verdictChip(x.verdict)+chip(pct(x.confidence)+' conf.','c-cyan')+'</div></summary><div class="cbody"><div><h4>Preconditions checked against evidence</h4><ul class="pre">'+pre+'</ul>'+(x.evidence_gap?'<div class="gap">'+esc(x.evidence_gap)+'</div>':'')+'<p class="note" style="margin:10px 0 0">Fix: '+esc(x.fix)+'</p></div><div><h4>Risk factors</h4>'+(f?factorsHtml(f):'<p class="note" style="margin:0">Not scored: '+(x.verdict==='Not applicable'?'the evidence rules this CVE out.':'needs more evidence.')+'</p>')+'</div></div></details>'}).join('');
   var ex=R.findings.filter(function(f){return f.kind!=='cve'});
-  $('#expolist').innerHTML=ex.map(function(f,i){return '<div class="expo"><div><b>'+esc(f.title)+'</b><div class="note">'+esc(f.host)+'</div></div><div><button class="btn ghost" data-x="'+i+'">Risk '+Math.round(f.risk*100)+'</button></div></div>'}).join('');
+  $('#expolist').innerHTML=ex.map(function(f,i){return '<div class="expo"><div><b>'+esc(f.title)+'</b><div class="note host">'+esc(f.host)+'</div></div><button class="btn ghost" data-x="'+i+'">Risk '+Math.round(f.risk*100)+'</button></div>'}).join('');
   $$('#expolist [data-x]').forEach(function(b){var f=ex[+b.getAttribute('data-x')];var e=(R.exposures||[]).filter(function(x){return x.key===f.key})[0];b.addEventListener('click',function(){openDrawer({title:f.title,sub:f.host,html:'<h4>Risk factors</h4>'+factorsHtml(f),ev:e?e.evidence:[]})})})}
 $$('#cfilters button').forEach(function(b){b.addEventListener('click',function(){cfilter=b.getAttribute('data-f');$$('#cfilters button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});renderFindings()})});
 
 /* ---------- vendors ---------- */
-function renderVendors(){$('#vtbody').innerHTML=R.third_parties.map(function(v,i){return '<tr class="row" tabindex="0" data-i="'+i+'"><td><b>'+esc(v.name)+'</b>'+(v.unpinned_scripts?' '+chip('No SRI','c-amber'):'')+'</td><td>'+esc(v.category)+'</td><td>'+esc(v.relations.join(', ').replace(/_/g,' '))+'</td><td>'+(v.assets.length||'Domain-wide')+'</td><td>'+riskChip(v.risk)+'</td><td><button class="btn ghost" data-sim="'+esc(v.name)+'">Blast radius</button></td></tr>'}).join('');
-  $$('#vtbody tr').forEach(function(r){var v=R.third_parties[+r.getAttribute('data-i')];r.addEventListener('click',function(e){if(e.target.getAttribute('data-sim'))return;openDrawer({title:v.name,sub:v.category,rows:[['Risk',riskChip(v.risk)+' '+v.risk_score.toFixed(2)],['Connects via',esc(v.relations.join(', ').replace(/_/g,' '))],['Assets',esc(v.assets.join(', ')||'Domain-wide (mail or DNS)')]],ev:v.evidence})})});
+function renderVendors(){$('#vtbody').innerHTML=R.third_parties.map(function(v,i){return '<tr class="row" tabindex="0" data-i="'+i+'"><td><b>'+esc(v.name)+'</b>'+(v.unpinned_scripts?' '+chip('No SRI','c-amber'):'')+'</td><td>'+esc(v.category)+'</td><td class="mono" style="font-size:12px">'+esc(v.relations.join(', '))+'</td><td>'+(v.assets.length||'Domain-wide')+'</td><td>'+riskChip(v.risk)+'</td><td>'+(v.assets.length?'<button class="btn ghost" data-sim="'+esc(v.name)+'">Blast radius</button>':'')+'</td></tr>'}).join('');
+  $$('#vtbody tr').forEach(function(r){var v=R.third_parties[+r.getAttribute('data-i')];r.addEventListener('click',function(e){if(e.target.getAttribute('data-sim'))return;openDrawer({title:v.name,sub:v.category,rows:[['Risk',riskChip(v.risk)+' <span class="mono">'+v.risk_score.toFixed(2)+'</span>'],['Connects via',esc(v.relations.join(', ').replace(/_/g,' '))],['Assets',esc(v.assets.join(', ')||'Domain-wide (mail or DNS)')]],ev:v.evidence})})});
   $$('#vtbody [data-sim]').forEach(function(b){b.addEventListener('click',function(){show('graph');selectVendor(b.getAttribute('data-sim'))})})}
 
 /* ---------- graph ---------- */
 var NODES={},EDGES=[],hl=null;
 function buildGraph(){NODES={};EDGES=[];
-  var flagged=R.cves.filter(function(c){return c.verdict==='Applicable'||c.verdict==='Likely'});
-  var vend=R.third_parties.filter(function(v){return v.assets.length});
-  var jew=R.jewels||[];
+  var flagged=R.cves.filter(function(c){return c.verdict==='Applicable'||c.verdict==='Likely'}),vend=R.third_parties.filter(function(v){return v.assets.length}),jew=R.jewels||[];
   var col={vendor:[],asset:[],tech:[],cve:[],jewel:[]};
   vend.forEach(function(v){NODES['vendor:'+v.name]={id:'vendor:'+v.name,kind:'vendor',label:v.name,v:v};col.vendor.push('vendor:'+v.name)});
-  var order=R.assets.slice().sort(function(a,b){return (a.environment==='Production')-(b.environment==='Production')||a.host.localeCompare(b.host)});
-  order.forEach(function(a){NODES[a.host]={id:a.host,kind:a.known?'asset':'shadow',label:short(a.host),a:a};col.asset.push(a.host)});
-  flagged.forEach(function(c){var tk='tech:'+c.host+':'+c.product;if(!NODES[tk]){NODES[tk]={id:tk,kind:'tech',label:c.product_name+' '+(c.version||''),host:c.host,c:c};col.tech.push(tk)}
+  R.assets.slice().sort(function(a,b){return (a.environment==='Production')-(b.environment==='Production')||a.host.localeCompare(b.host)}).forEach(function(a){NODES[a.host]={id:a.host,kind:a.known?'asset':'shadow',label:short(a.host),a:a};col.asset.push(a.host)});
+  flagged.forEach(function(c){var tk='tech:'+c.host+':'+c.product,t=R.technologies.filter(function(x){return x.host===c.host&&x.product===c.product})[0];
+    if(!NODES[tk]){NODES[tk]={id:tk,kind:'tech',label:c.product_name+' '+(c.version||''),host:c.host,c:c};col.tech.push(tk)}
     var ck='cve:'+c.key;NODES[ck]={id:ck,kind:'cve',label:c.cve,c:c};col.cve.push(ck);
-    EDGES.push({s:c.host,d:tk,status:'observed',type:'runs',conf:R.technologies.filter(function(t){return t.host===c.host&&t.product===c.product})[0].confidence,ev:R.technologies.filter(function(t){return t.host===c.host&&t.product===c.product})[0].evidence,key:'runs@'+tk});
-    EDGES.push({s:tk,d:ck,status:c.verdict==='Applicable'?'observed':'inferred',type:'affected_by',conf:c.confidence,ev:c.preconditions.map(function(p){return {source:'precondition: '+p.status,raw:p.text+' — '+p.evidence,observed_at:R.observed_at}}),key:'aff@'+ck})});
+    EDGES.push({s:c.host,d:tk,status:'observed',type:'runs',conf:t.confidence,ev:t.evidence,key:'runs@'+tk});
+    EDGES.push({s:tk,d:ck,status:c.verdict==='Applicable'?'observed':'inferred',type:'affected_by',conf:c.confidence,ev:c.preconditions.map(function(p){return {source:'precondition '+p.status,raw:p.text+' — '+p.evidence,observed_at:R.observed_at}}),key:'aff@'+ck})});
   jew.forEach(function(j){NODES[j.id]={id:j.id,kind:'jewel',label:j.name,j:j};col.jewel.push(j.id)});
   R.vendor_links.forEach(function(l){if(NODES['vendor:'+l.vendor]&&NODES[l.host])EDGES.push({s:'vendor:'+l.vendor,d:l.host,status:'observed',type:l.relation,conf:l.confidence,ev:l.evidence,key:(l.relation==='loads_script_from'?'script@':'cdn@')+l.vendor+'>'+l.host})});
   R.attack_graph.edges.forEach(function(e){if(e.dst.indexOf('jewel:')===0||e.kind==='shares_cookie_scope')EDGES.push({s:e.src,d:e.dst,status:e.status||'inferred',type:e.kind,conf:e.q,ev:[{source:e.kind.replace(/_/g,' '),raw:e.title,observed_at:R.observed_at}],key:e.key})});
-  var X={vendor:95,asset:345,tech:600,cve:800,jewel:990},W={vendor:150,asset:200,shadow:200,tech:170,cve:150,jewel:160},GAP=34,top=60;
-  var rows=Math.max(col.asset.length,col.vendor.length,col.tech.length);
-  var Hh=top+rows*GAP+30;
+  var X={vendor:95,asset:345,tech:600,cve:805,jewel:995},W={vendor:150,asset:200,shadow:200,tech:170,cve:150,jewel:170},GAP=34,top=60;
+  var rows=Math.max(col.asset.length,col.vendor.length,col.tech.length),Hh=top+rows*GAP+30;
   function place(list,x,spread){var n=list.length,step=spread?Math.max(GAP,(rows*GAP)/(n||1)):GAP,off=spread?top+step/2-GAP/2:top;list.forEach(function(id,i){NODES[id].x=x;NODES[id].y=off+i*step+GAP/2})}
   place(col.asset,X.asset,false);place(col.vendor,X.vendor,true);
   col.tech.forEach(function(id){NODES[id].x=X.tech;NODES[id].y=NODES[NODES[id].host].y});
-  col.cve.forEach(function(id,i){var t=NODES['tech:'+NODES[id].c.host+':'+NODES[id].c.product];var same=col.cve.filter(function(o){return NODES[o].c.host===NODES[id].c.host&&NODES[o].c.product===NODES[id].c.product});NODES[id].x=X.cve;NODES[id].y=t.y+(same.indexOf(id)-(same.length-1)/2)*GAP*0.9});
-  col.jewel.forEach(function(id,i){NODES[id].x=X.jewel;NODES[id].y=top+rows*GAP/2});
-  Object.keys(NODES).forEach(function(k){NODES[k].w=W[NODES[k].kind];NODES[k].h=NODES[k].kind==='jewel'?56:26});
-  return {h:Hh}}
+  col.cve.forEach(function(id){var t=NODES['tech:'+NODES[id].c.host+':'+NODES[id].c.product];var same=col.cve.filter(function(o){return NODES[o].c.host===NODES[id].c.host&&NODES[o].c.product===NODES[id].c.product});NODES[id].x=X.cve;NODES[id].y=t.y+(same.indexOf(id)-(same.length-1)/2)*GAP*0.9});
+  col.jewel.forEach(function(id){NODES[id].x=X.jewel;NODES[id].y=top+rows*GAP/2});
+  Object.keys(NODES).forEach(function(k){NODES[k].w=W[NODES[k].kind];NODES[k].h=NODES[k].kind==='jewel'?58:26});return {h:Hh}}
 function epath(e){var a=NODES[e.s],b=NODES[e.d];if(!a||!b)return '';
   if(a.x===b.x){var x=a.x+a.w/2;return 'M'+x+' '+a.y+' C'+(x+60)+' '+a.y+' '+(x+60)+' '+b.y+' '+x+' '+b.y}
   var x1=a.x+a.w/2,y1=a.y,x2=b.x-b.w/2,y2=b.y,dx=(x2-x1)*.5;return 'M'+x1+' '+y1+' C'+(x1+dx)+' '+y1+' '+(x2-dx)+' '+y2+' '+x2+' '+y2}
 function renderGraph(){var g=buildGraph(),svg=$('#gsvg');svg.setAttribute('viewBox','0 0 1090 '+g.h);
-  var h='<text class="col-h" x="95" y="30" text-anchor="middle">THIRD PARTIES</text><text class="col-h" x="345" y="30" text-anchor="middle">ASSETS</text><text class="col-h" x="600" y="30" text-anchor="middle">TECHNOLOGY</text><text class="col-h" x="800" y="30" text-anchor="middle">CVES THAT APPLY</text><text class="col-h" x="990" y="30" text-anchor="middle">CROWN JEWEL</text>';
+  var h='<defs><filter id="glowR" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+  h+=[['THIRD PARTIES',95],['ASSETS',345],['TECHNOLOGY',600],['CVES THAT APPLY',805],['CROWN JEWEL',995]].map(function(c){return '<text class="col-h" x="'+c[1]+'" y="30" text-anchor="middle">'+c[0]+'</text>'}).join('');
   h+=EDGES.map(function(e,i){var d=epath(e);return d?'<g><path class="ed'+(e.status==='inferred'?' inf':'')+'" data-e="'+esc(e.key)+'" d="'+d+'"/><path class="edhit" data-i="'+i+'" d="'+d+'"><title>'+esc(e.type)+' ('+e.status+')</title></path></g>':''}).join('');
-  h+=Object.keys(NODES).map(function(id){var n=NODES[id];var lab=n.label.length>26?n.label.slice(0,25)+'…':n.label;
-    return '<g class="gn n-'+n.kind+'" data-n="'+esc(id)+'" tabindex="0" role="button" aria-label="'+esc(n.label)+'"><rect x="'+(n.x-n.w/2)+'" y="'+(n.y-n.h/2)+'" width="'+n.w+'" height="'+n.h+'" rx="7"/><text x="'+n.x+'" y="'+(n.y+4)+'" text-anchor="middle">'+esc(lab)+'</text></g>'}).join('');
+  h+=Object.keys(NODES).map(function(id){var n=NODES[id],lab=n.label.length>24?n.label.slice(0,23)+'…':n.label;
+    var pulse=n.kind==='jewel'?'<rect class="jpulse" x="'+(n.x-n.w/2)+'" y="'+(n.y-n.h/2)+'" width="'+n.w+'" height="'+n.h+'" rx="10"/>':'';
+    return '<g class="gn n-'+n.kind+'" data-n="'+esc(id)+'" tabindex="0" role="button" aria-label="'+esc(n.label)+'">'+pulse+'<rect x="'+(n.x-n.w/2)+'" y="'+(n.y-n.h/2)+'" width="'+n.w+'" height="'+n.h+'" rx="'+(n.kind==='jewel'?10:6)+'"/><text x="'+n.x+'" y="'+(n.y+4)+'" text-anchor="middle">'+esc(lab)+'</text></g>'}).join('');
   svg.innerHTML=h;
   $$('#gsvg .gn').forEach(function(el){var id=el.getAttribute('data-n');el.addEventListener('click',function(){nodeDrawer(id)});el.addEventListener('keydown',function(e){if(e.key==='Enter')nodeDrawer(id)})});
-  $$('#gsvg .edhit').forEach(function(p){var e=EDGES[+p.getAttribute('data-i')];p.addEventListener('click',function(){openDrawer({title:NODES[e.s].label+' → '+NODES[e.d].label,sub:'Relationship: '+e.type.replace(/_/g,' '),rows:[['Status',e.status==='observed'?chip('Observed','c-teal'):chip('Inferred','c-orange')],['Confidence',pct(e.conf)]],ev:e.ev,text:e.status==='inferred'?'Inferred from indirect signals. An analyst can confirm or reject it.':''})})});
+  $$('#gsvg .edhit').forEach(function(p){var e=EDGES[+p.getAttribute('data-i')];p.addEventListener('click',function(){openDrawer({title:NODES[e.s].label+' → '+NODES[e.d].label,sub:'Relationship: '+e.type.replace(/_/g,' '),rows:[['Status',e.status==='observed'?chip('Observed','c-cyan'):chip('Inferred','c-violet')],['Confidence',pct(e.conf)]],ev:e.ev,text:e.status==='inferred'?'Inferred from indirect signals. An analyst can confirm or reject it.':''})})});
   renderSide();paint()}
 function nodeDrawer(id){var n=NODES[id];
   if(n.a){assetDrawer(id);return}
-  if(n.v){var v=n.v;openDrawer({title:v.name,sub:v.category,rows:[['Risk',riskChip(v.risk)],['Assets',esc(v.assets.join(', '))]],ev:v.evidence,btns:'<button class="btn" id="dsim">Simulate compromise</button>',after:function(){$('#dsim').addEventListener('click',function(){closeDrawer();selectVendor(v.name)})}});return}
-  if(n.kind==='cve'){var c=n.c;openDrawer({title:c.cve,sub:c.product_name+' '+(c.version||'')+' on '+c.host,rows:[['Verdict',verdictChip(c.verdict)],['Confidence',pct(c.confidence)],['CVSS / EPSS',c.cvss.toFixed(1)+' / '+c.epss.toFixed(2)+(c.kev?' · CISA KEV':'')]],text:c.summary,ev:c.preconditions.map(function(p){return {source:p.status+': '+p.text,raw:p.evidence,observed_at:R.observed_at}})});return}
-  if(n.kind==='tech'){var t=R.technologies.filter(function(x){return x.host===n.host&&x.product===n.c.product})[0];openDrawer({title:t.name+' '+(t.version||''),sub:'on '+t.host,rows:[['CPE',esc(t.cpe||'n/a')],['Confidence',pct(t.confidence)],['Distribution',esc(t.distro||'Not visible')]],ev:t.evidence});return}
-  if(n.j){openDrawer({title:n.j.name,sub:'Crown jewel',rows:[['Modelled risk',pct(n.j.risk)]],text:'Analysts tag crown jewels and the services that reach them in the scope file. Attack paths are measured against these assets.'})}}
+  if(n.v){var v=n.v;openDrawer({title:v.name,sub:v.category,rows:[['Risk',riskChip(v.risk)],['Assets',esc(v.assets.join(', '))]],ev:v.evidence,btns:'<button class="btn" id="dsim">Simulate breach</button>',after:function(){$('#dsim').addEventListener('click',function(){closeDrawer();selectVendor(v.name)})}});return}
+  if(n.kind==='cve'){var c=n.c;openDrawer({title:c.cve,sub:c.product_name+' '+(c.version||'')+' on '+c.host,rows:[['Verdict',verdictChip(c.verdict)],['Confidence',pct(c.confidence)],['CVSS / EPSS','<span class="mono">'+c.cvss.toFixed(1)+' / '+c.epss.toFixed(2)+'</span>'+(c.kev?' '+chip('CISA KEV','c-red'):'')]],text:c.summary,ev:c.preconditions.map(function(p){return {source:p.status+': '+p.text,raw:p.evidence,observed_at:R.observed_at}})});return}
+  if(n.kind==='tech'){var t=R.technologies.filter(function(x){return x.host===n.host&&x.product===n.c.product})[0];openDrawer({title:t.name+' '+(t.version||''),sub:'on '+t.host,rows:[['CPE','<span class="mono">'+esc(t.cpe||'n/a')+'</span>'],['Confidence',pct(t.confidence)],['Distribution',esc(t.distro||'Not visible')]],ev:t.evidence});return}
+  if(n.j)openDrawer({title:n.j.name,sub:'Crown jewel',rows:[['Modelled risk','<span class="mono" style="color:var(--red)">'+pct(n.j.risk)+'</span>']],text:'Analysts tag crown jewels and the services that reach them in the scope file. Attack paths are measured against these assets.'})}
 function setMsg(t,w){var m=$('#gmsg');m.textContent=t;m.classList.toggle('warn',!!w)}
 function renderSide(){
-  $('#pathlist').innerHTML=R.paths.slice(0,8).map(function(p,i){var nm=pathName(p);return '<button class="it" data-p="'+i+'" aria-pressed="false"><span>'+esc(nm.slice(0,2).join(' → '))+'</span><span class="mono">'+pct(p.p)+'</span></button>'}).join('');
+  $('#pathlist').innerHTML=R.paths.slice(0,8).map(function(p,i){return '<button class="it" data-p="'+i+'" aria-pressed="false"><span>'+esc(pathName(p).slice(0,2).join(' → '))+'</span><span class="mono">'+pct(p.p)+'</span></button>'}).join('');
   $$('#pathlist .it').forEach(function(b){b.addEventListener('click',function(){selectPath(+b.getAttribute('data-p'),true)})});
   $('#vendlist').innerHTML=R.third_parties.filter(function(v){return v.assets.length}).map(function(v){return '<button class="it" data-v="'+esc(v.name)+'" aria-pressed="false"><span>'+esc(v.name)+'</span>'+riskChip(v.risk)+'</button>'}).join('');
   $$('#vendlist .it').forEach(function(b){b.addEventListener('click',function(){selectVendor(b.getAttribute('data-v'),true)})})}
-function paint(){var svg=$('#gsvg');svg.classList.toggle('gdim',!!hl);
+function paint(){$('#gsvg').classList.toggle('gdim',!!hl);
   $$('#gsvg .gn').forEach(function(g){g.classList.toggle('on',!!(hl&&hl.nodes[g.getAttribute('data-n')]))});
   $$('#gsvg .ed').forEach(function(p){p.classList.toggle('on',!!(hl&&hl.edges[p.getAttribute('data-e')]))})}
 function press(sel,attr,val){$$(sel).forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute(attr)===String(val))})}
-function hlFromEdges(edges){var o={id:null,nodes:{},edges:{}};
+function hlFromEdges(edges){var o={nodes:{},edges:{}};
   edges.forEach(function(e){var k=e[2];
     if(e[0]==='internet'&&k.indexOf('compromise@')<0){o.nodes[e[1]]=1;var c=R.cves.filter(function(x){return x.key===k})[0];if(c){var tk='tech:'+c.host+':'+c.product;o.nodes[tk]=1;o.nodes['cve:'+k]=1;o.edges['runs@'+tk]=1;o.edges['aff@cve:'+k]=1}}
     else if(e[0]==='internet'){o.nodes[e[1]]=1}
     else{o.nodes[e[0]]=1;o.nodes[e[1]]=1;o.edges[k]=1}});return o}
-function selectPath(i,toggle){var p=R.paths[i];if(toggle&&hl&&hl.id==='p'+i){hl=null;paint();press('#pathlist .it','data-p','');setMsg('Select an attack path or simulate a vendor compromise.');return}
+function clearHl(){hl=null;paint();press('#pathlist .it','data-p','');press('#vendlist .it','data-v','');setMsg('Select an attack path or simulate a vendor compromise.')}
+function toGraph(){try{window.scrollTo({top:0,behavior:RM?'auto':'smooth'})}catch(e){}}
+function selectPath(i,toggle){var p=R.paths[i];toGraph();if(toggle&&hl&&hl.id==='p'+i){clearHl();return}
   hl=hlFromEdges(p.edges);hl.id='p'+i;paint();press('#pathlist .it','data-p',i);press('#vendlist .it','data-v','');
   setMsg(pathName(p).join(' → ')+'. Modelled probability '+pct(p.p)+' · '+attack(p)+'.',true)}
-function selectVendor(name,toggle){if(toggle&&hl&&hl.id==='v'+name){hl=null;paint();press('#vendlist .it','data-v','');setMsg('Select an attack path or simulate a vendor compromise.');return}
+function selectVendor(name,toggle){toGraph();if(toggle&&hl&&hl.id==='v'+name){clearHl();return}
   var done=function(br){hl=hlFromEdges(br.edges);hl.id='v'+name;hl.nodes['vendor:'+name]=1;paint();press('#vendlist .it','data-v',name);press('#pathlist .it','data-p','');
     var n=br.assets.length;setMsg('If '+name+' were compromised, '+n+' asset'+(n===1?'':'s')+' would be exposed ('+br.assets.map(short).join(', ')+')'+(br.jewels.length?' and the '+jewelName(br.jewels[0])+' is reachable.':'; no crown jewel is reachable.')+(API?' Computed by the TRACE API.':''),!!br.jewels.length)};
   if(API)postJSON('api/simulate/compromise',{scan_id:R.scan_id,vendor:name}).then(done).catch(function(){done(localBlast(name))});else done(localBlast(name))}
@@ -432,27 +625,27 @@ var applied={};
 function jr(paths){var r={};paths.forEach(function(p){r[p.jewel]=1-(1-(r[p.jewel]||0))*(1-p.p)});var s=0;Object.keys(r).forEach(function(k){s+=r[k]});return s}
 function evalLocal(){var rem={};R.fixes.forEach(function(f){if(applied[f.id])f.edges.forEach(function(e){rem[e.join('|')]=1})});
   var live=R.all_paths.filter(function(p){return !p.edges.some(function(e){return rem[e.join('|')]})});return {before:jr(R.all_paths),after:jr(live),live:live}}
-function renderRem(){
-  var stepIdx={};R.plan.steps.forEach(function(s,i){stepIdx[s.fix]=i+1});
+function renderRem(){var stepIdx={};R.plan.steps.forEach(function(s,i){stepIdx[s.fix]=i+1});
   $('#fixlist').innerHTML=R.fixes.slice().sort(function(a,b){return (stepIdx[a.id]||99)-(stepIdx[b.id]||99)}).map(function(f){var id='fx-'+f.id.replace(/[^a-z0-9]/gi,'_');
-    return '<label class="fix" for="'+id+'"><input type="checkbox" id="'+id+'" data-f="'+esc(f.id)+'"'+(applied[f.id]?' checked':'')+'><span><span>'+esc(f.title)+'</span><br><span class="br">Breaks '+f.edges.length+' attack-graph edge'+(f.edges.length===1?'':'s')+(stepIdx[f.id]?' · plan step '+stepIdx[f.id]:'')+'</span></span>'+chip('Effort '+f.effort,'c-grey')+'</label>'}).join('');
+    return '<label class="fix" for="'+id+'"><input type="checkbox" id="'+id+'" data-f="'+esc(f.id)+'"'+(applied[f.id]?' checked':'')+'><span><span>'+esc(f.title)+'</span><br><span class="br">Breaks '+f.edges.length+' attack-graph edge'+(f.edges.length===1?'':'s')+(stepIdx[f.id]?' · plan step '+stepIdx[f.id]:'')+'</span></span>'+chip('Effort '+f.effort,f.effort<=1?'c-green':f.effort<=2?'c-amber':'c-red')+'</label>'}).join('');
   $$('#fixlist input').forEach(function(i){i.addEventListener('change',function(){var k=i.getAttribute('data-f');if(i.checked)applied[k]=true;else delete applied[k];updateRem()})});
   updateRem();drawPlan()}
 function updateRem(){var r=evalLocal(),eff=0;R.fixes.forEach(function(f){if(applied[f.id])eff+=f.effort});
   $('#rbefore').textContent=pct(r.before);$('#rafter').textContent=pct(r.after);
-  var n=Object.keys(applied).length;$('#rnote').textContent=n?('Total effort '+eff+'. Cuts '+(R.all_paths.length-r.live.length)+' of '+R.all_paths.length+' attack paths and removes '+pct((r.before-r.after)/r.before)+' of the modelled risk.'):'No fixes applied yet. '+R.all_paths.length+' attack paths reach a crown jewel.';
+  var n=Object.keys(applied).length;$('#rnote').textContent=n?('Effort '+eff+' · cuts '+(R.all_paths.length-r.live.length)+' of '+R.all_paths.length+' attack paths · removes '+pct((r.before-r.after)/r.before)+' of modelled risk.'):'No fixes applied. '+R.all_paths.length+' attack paths reach a crown jewel.';
   var liveSet={};r.live.forEach(function(p){liveSet[JSON.stringify(p.edges)]=1});
   $('#rpaths').innerHTML=R.all_paths.slice(0,10).map(function(p){var cut=!liveSet[JSON.stringify(p.edges)];return '<div class="pl'+(cut?' cut':'')+'"><span>'+esc(pathName(p).slice(0,2).join(' → '))+'</span><span class="pp">'+(cut?'cut':pct(p.p))+'</span></div>'}).join('');
-  if(API&&n)postJSON('api/remediation/evaluate',{scan_id:R.scan_id,fixes:Object.keys(applied)}).then(function(x){$('#rnote').textContent+=' Checked by the TRACE API: '+x.paths_cut+' paths cut.'}).catch(function(){})}
+  if(API&&n)postJSON('api/remediation/evaluate',{scan_id:R.scan_id,fixes:Object.keys(applied)}).then(function(x){$('#rnote').textContent+=' Verified by the TRACE API.'}).catch(function(){})}
 function drawPlan(){var st=R.plan.steps,W=520,H=260,m={l:56,r:30,t:30,b:40},iw=W-m.l-m.r,ih=H-m.t-m.b;if(!st.length){$('#pareto').innerHTML='';return}
-  var maxE=st[st.length-1].cumulative_effort,X=function(v){return m.l+v/maxE*iw},Y=function(v){return m.t+ih-v*ih},h='';
+  var maxE=st[st.length-1].cumulative_effort,X=function(v){return m.l+v/maxE*iw},Y=function(v){return m.t+ih-v*ih};
+  var h='<defs><linearGradient id="areaG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="rgba(46,230,166,.35)"/><stop offset="1" stop-color="rgba(46,230,166,0)"/></linearGradient><filter id="glowC"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
   [0,.25,.5,.75,1].forEach(function(t){h+='<line class="gr" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(t)+'" y2="'+Y(t)+'"/><text x="'+(m.l-8)+'" y="'+(Y(t)+4)+'" text-anchor="end">'+Math.round(t*100)+'%</text>'});
   for(var e=0;e<=maxE;e+=(maxE>12?2:1))h+='<text x="'+X(e)+'" y="'+(m.t+ih+16)+'" text-anchor="middle">'+e+'</text>';
-  h+='<line class="ax" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(0)+'" y2="'+Y(0)+'"/><text x="'+(m.l+iw/2)+'" y="'+(H-4)+'" text-anchor="middle">Cumulative effort</text><text x="14" y="'+(m.t+ih/2)+'" text-anchor="middle" transform="rotate(-90 14 '+(m.t+ih/2)+')">Risk removed</text>';
-  var pts=[[0,0]].concat(st.map(function(s){return [s.cumulative_effort,s.removed_share]}));
-  h+='<path class="ln" d="'+pts.map(function(p,i){return (i?'L':'M')+X(p[0])+' '+Y(p[1])}).join('')+'"/>';
+  h+='<line class="ax" x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+Y(0)+'" y2="'+Y(0)+'"/><text x="'+(m.l+iw/2)+'" y="'+(H-4)+'" text-anchor="middle">cumulative effort</text><text x="14" y="'+(m.t+ih/2)+'" text-anchor="middle" transform="rotate(-90 14 '+(m.t+ih/2)+')">risk removed</text>';
+  var pts=[[0,0]].concat(st.map(function(s){return [s.cumulative_effort,s.removed_share]})),line=pts.map(function(p,i){return (i?'L':'M')+X(p[0])+' '+Y(p[1])}).join('');
+  h+='<path class="area" d="'+line+'L'+X(pts[pts.length-1][0])+' '+Y(0)+'L'+X(0)+' '+Y(0)+'Z"/><path class="ln" d="'+line+'"/>';
   st.forEach(function(s,i){h+='<circle class="pt" cx="'+X(s.cumulative_effort)+'" cy="'+Y(s.removed_share)+'" r="4.5"><title>'+esc(s.title)+'</title></circle>';
-    if(i===2||i===st.length-1)h+='<text class="lb" x="'+(X(s.cumulative_effort)+(i===st.length-1?-6:8))+'" y="'+(Y(s.removed_share)+(i===st.length-1?-10:16))+'" text-anchor="'+(i===st.length-1?'end':'start')+'">'+(i+1)+' fixes, effort '+s.cumulative_effort+': '+Math.round(s.removed_share*100)+'%</text>'});
+    if(i===Math.min(4,st.length-1)||i===st.length-1)h+='<text class="lb" x="'+(X(s.cumulative_effort)+(i===st.length-1?-6:8))+'" y="'+(Y(s.removed_share)+(i===st.length-1?-10:16))+'" text-anchor="'+(i===st.length-1?'end':'start')+'">'+(i+1)+' fixes · '+Math.round(s.removed_share*100)+'%</text>'});
   $('#pareto').innerHTML=h}
 $('#applyplan').addEventListener('click',function(){applied={};R.plan.steps.forEach(function(s){applied[s.fix]=true});$$('#fixlist input').forEach(function(i){i.checked=!!applied[i.getAttribute('data-f')]});updateRem()});
 $('#clearfix').addEventListener('click',function(){applied={};$$('#fixlist input').forEach(function(i){i.checked=false});updateRem()});
@@ -460,49 +653,75 @@ $('#clearfix').addEventListener('click',function(){applied={};$$('#fixlist input
 /* ---------- benchmark ---------- */
 function renderBench(){if(!BM){$('#bmtiles').innerHTML='<div class="card empty">Run <span class="mono">python -m benchmark.run</span> to produce results.</div>';return}
   var b=BM,d=b.discovery,a=b.attribution,c=b.cve,ca=b.calibration;
-  $('#bmsub').textContent='Measured against the Acme Lab ground truth ('+b.dataset+').';
-  $('#bmtiles').innerHTML=[
-    ['Discovery',d.found+'/'+d.owned_hosts_in_truth,'owned hosts found; '+pct(d.recall_without_prediction)+' without the predictor'],
-    ['Prediction',d.predictor_hits.length+' hidden hosts','from '+d.predictor_queries+' DNS queries'],
-    ['Attribution F1',a.f1.toFixed(2),a.decoys_rejected+'/'+a.decoys+' decoys rejected, look-alike flagged'],
-    ['Calibration error',ca.ece_raw+' → '+ca.ece_calibrated_loo,'ECE raw → calibrated (leave-one-out, n='+ca.n+')'],
-    ['Environment',pct(b.environment.accuracy),'accuracy on '+b.environment.n+' hosts'],
-    ['CVE false positives',c.naive_version_matching.fp+' → '+c.trace_reasoner.fp,pct(c.false_positive_reduction)+' fewer than version matching'],
-    ['Monitoring',b.monitoring.detected+'/'+b.monitoring.expected_changes,'planted changes detected in scan 2'],
+  $('#bmsub').textContent='Measured against hand-written ground truth: '+b.dataset+'.';
+  $('#bmtiles').innerHTML=[['Discovery',d.found+'/'+d.owned_hosts_in_truth,'owned hosts found; '+pct(d.recall_without_prediction)+' without the predictor'],
+    ['Prediction',d.predictor_hits.length+' hidden','hosts found from '+d.predictor_queries+' DNS queries'],['Attribution F1',a.f1.toFixed(2),a.decoys_rejected+'/'+a.decoys+' decoys rejected, look-alike flagged'],
+    ['Calibration error',ca.ece_raw.toFixed(3)+' → '+ca.ece_calibrated_loo.toFixed(3),'ECE raw → calibrated (leave-one-out, n='+ca.n+')'],['Environment',pct(b.environment.accuracy),'accuracy on '+b.environment.n+' hosts'],
+    ['CVE false positives',c.naive_version_matching.fp+' → '+c.trace_reasoner.fp,pct(c.false_positive_reduction)+' fewer than version matching'],['Monitoring',b.monitoring.detected+'/'+b.monitoring.expected_changes,'planted changes detected in scan 2'],
     ['Pipeline time',b.performance.pipeline_seconds_median+' s','median, '+b.performance.hosts_processed+' hosts']
   ].map(function(t){return '<div class="card bm"><div class="k">'+t[0]+'</div><div class="n">'+t[1]+'</div><div class="l">'+t[2]+'</div></div>'}).join('');
   var n=c.naive_version_matching,t=c.trace_reasoner;
-  $('#bmcve').innerHTML='<div class="cmp"><span>Version matching</span><span class="b"><i style="width:'+n.precision*100+'%;background:#9AA6B2"></i></span><span class="mono">'+n.precision.toFixed(2)+'</span></div><div class="cmp"><span>TRACE reasoner</span><span class="b"><i style="width:'+t.precision*100+'%;background:var(--teal)"></i></span><span class="mono">'+t.precision.toFixed(2)+'</span></div><p class="note">Precision of CVEs reported as applying ('+c.candidates+' candidates). Recall: '+n.recall.toFixed(2)+' → '+t.recall.toFixed(2)+'. Remaining false positive: '+esc(c.remaining_false_positives.join(', ')||'none')+' (depends on an internal setting not visible from outside).</p>';
+  $('#bmcve').innerHTML='<div class="cmp"><span>Version matching</span><span class="b"><i style="width:0%;background:#3E5A52" data-w="'+n.precision*100+'"></i></span><span class="mono">'+n.precision.toFixed(2)+'</span></div><div class="cmp"><span>TRACE reasoner</span><span class="b"><i style="width:0%;background:linear-gradient(90deg,#10B981,#2EE6A6);box-shadow:0 0 10px rgba(46,230,166,.6)" data-w="'+t.precision*100+'"></i></span><span class="mono">'+t.precision.toFixed(2)+'</span></div><p class="note">Precision of CVEs reported as applying ('+c.candidates+' candidates). Recall '+n.recall.toFixed(2)+' → '+t.recall.toFixed(2)+'. Remaining false positive: '+esc(c.remaining_false_positives.join(', ')||'none')+' (depends on an internal setting not visible from outside).</p>';
+  setTimeout(function(){$$('#bmcve i').forEach(function(i){i.style.width=i.getAttribute('data-w')+'%'})},80);
   var rows=[['Attribution precision / recall',a.precision.toFixed(2)+' / '+a.recall.toFixed(2)],['Prod Twins precision / recall',b.prod_twins.precision.toFixed(2)+' / '+b.prod_twins.recall.toFixed(2)],
-    ['API recall',b.apis.recall.toFixed(2)],['Shadow API F1',b.apis.shadow_api.f1.toFixed(2)],['Technology product+version',pct(b.technology.product_and_version_accuracy)],
+    ['API recall',b.apis.recall.toFixed(2)],['Shadow API F1',b.apis.shadow_api.f1.toFixed(2)],['Technology product + version',pct(b.technology.product_and_version_accuracy)],
     ['Third parties precision / recall',b.third_parties.precision.toFixed(2)+' / '+b.third_parties.recall.toFixed(2)],['Subdomain takeover found',b.third_parties.takeover_detected?'Yes':'No'],
     ['Environment errors',b.environment.errors.map(function(e){return short(e.host)+' ('+e.truth+' read as '+e.predicted+')'}).join('; ')||'None']];
-  $('#bmtable').innerHTML=rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td><b>'+esc(r[1])+'</b></td></tr>'}).join('');
+  $('#bmtable').innerHTML=rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="mono"><b>'+esc(r[1])+'</b></td></tr>'}).join('');
   $('#bmcaveat').textContent=b.caveat}
 
-/* ---------- navigation and loading ---------- */
-var VIEWS=['overview','assets','apis','findings','vendors','graph','remediation','benchmark'];
-function show(name){if(VIEWS.indexOf(name)<0)name='overview';$$('.view').forEach(function(v){v.hidden=v.id!==name});
-  $$('.tabs button').forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-view')===name)});closeDrawer();
+/* ---------- navigation, live status, scan runner ---------- */
+var VIEWS={overview:'Overview',assets:'Assets',apis:'API inventory',findings:'Vulnerabilities',vendors:'Third parties',graph:'Attack graph',remediation:'Remediation lab',benchmark:'Benchmark'};
+function show(name){if(!VIEWS[name])name='overview';$$('.view').forEach(function(v){v.hidden=v.id!==name});
+  $$('.nav button').forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-view')===name)});$('#vtitle').textContent=VIEWS[name];closeDrawer();
   try{if(location.hash!=='#'+name)history.replaceState(null,'','#'+name)}catch(e){}}
-$$('.tabs button').forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-view'))})});
+$$('.nav button').forEach(function(b){b.addEventListener('click',function(){show(b.getAttribute('data-view'))})});
 window.addEventListener('hashchange',function(){show(location.hash.slice(1))});
+setInterval(function(){$('#clock').textContent=new Date().toISOString().slice(11,19)+' UTC'},1000);
+function setLive(){var d=$('#livedot');d.classList.toggle('static',!API);$('#livetxt').textContent=API?'Live · API connected':'Static demo · saved output'}
 function renderAll(){hl=null;applied={};
-  $('#orgname').textContent=R.organisation;$('#modechip').textContent=R.mode==='lab'?'Lab replay':'Live scan';
-  $('#labnote').hidden=R.mode!=='lab';
-  $('#foot').textContent='TRACE '+(API?'connected to its API':'static demo (no backend): data is a saved snapshot of real pipeline output')+'. Scan '+R.scan_id+' observed '+R.observed_at+'. Modelled probabilities rank risk; they are not forecasts.';
-  $('#nextscan').disabled=!API||SCANS.some(function(s){return s.id==='lab_scan_2'});$('#resetdemo').disabled=!API;
+  $('#orgname').textContent=R.organisation+' · '+R.seed_domains.join(', ');$('#modechip').textContent=R.mode==='lab'?'Lab replay':'Live scan';
+  $('#scanid').textContent=R.scan_id;$('#observed').textContent=R.observed_at.replace('T',' ').replace('Z',' UTC');
+  $('#n-assets').textContent=R.assets.length;$('#n-apis').textContent=R.apis.length;$('#n-cves').textContent=R.summary.cve_flagged;$('#n-vendors').textContent=R.third_parties.length;
+  $('#foot').textContent=(R.mode==='lab'?'Acme Lab is a fictional organisation on the reserved .example domain; scans replay recorded observations through the real engines. ':'')+'Modelled probabilities rank risk; they are not forecasts.';
+  $('#nextscan').disabled=!API||SCANS.some(function(s){return s.id==='lab_scan_2'});$('#resetdemo').disabled=!API;setLive();
   renderOverview();renderAssets();renderApis();renderFindings();renderVendors();renderGraph();renderRem();renderBench()}
 function boot(sel){return loadScans().then(function(s){SCANS=s;
     $('#scansel').innerHTML=s.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.label||x.id)+'</option>'}).join('');
     var id=sel||(s.length?s[s.length-1].id:'latest');$('#scansel').value=id;return Promise.all([loadScan(id),loadBench()])})
-  .then(function(x){R=x[0];BM=x[1];renderAll();show(location.hash.slice(1)||'overview')})
+  .then(function(x){R=x[0];BM=x[1];renderAll();show(location.hash.slice(1)||'overview');startPoll()})
   .catch(function(e){document.querySelector('main').innerHTML='<div class="card empty">Could not load TRACE data: '+esc(e.message)+'</div>'})}
 $('#scansel').addEventListener('change',function(){loadScan(this.value).then(function(r){R=r;renderAll()})});
-$('#nextscan').addEventListener('click',function(){var b=this;b.disabled=true;b.textContent='Scanning…';postJSON('api/scans',{mode:'lab',step:2}).then(function(){b.textContent='Run next scan';return boot('lab_scan_2')}).then(function(){show('overview')}).catch(function(e){b.textContent='Run next scan';alertBox(e.message)})});
-$('#resetdemo').addEventListener('click',function(){postJSON('api/demo/reset',{}).then(function(){return boot('lab_scan_1')})});
-function alertBox(m){setMsg(m,true)}
+var STAGES=['collect','attribution','prediction','environment','technology','apis','cve','third_parties','risk'];
+function runStages(){$('#stages').innerHTML=STAGES.map(function(s){return '<div class="stage" data-s="'+s+'"><i></i>'+s.replace('_',' ')+'</div>'}).join('');$('#overlay').hidden=false;
+  var i=0;return new Promise(function(res){(function nx(){var els=$$('.stage');if(i>0)els[i-1].className='stage done';if(i>=els.length){setTimeout(res,250);return}els[i].className='stage run';i++;setTimeout(nx,RM?0:280)})()})}
+$('#nextscan').addEventListener('click',function(){var b=this;b.disabled=true;
+  Promise.all([postJSON('api/scans',{mode:'lab',step:2}),runStages()]).then(function(){$('#overlay').hidden=true;return boot('lab_scan_2')}).then(function(){show('overview');toast('Scan 2 complete. '+(R.changes||[]).length+' changes detected.')})
+  .catch(function(e){$('#overlay').hidden=true;b.disabled=false;toast('Scan failed: '+e.message)})});
+$('#resetdemo').addEventListener('click',function(){runStages().then(function(){return postJSON('api/demo/reset',{})}).then(function(){$('#overlay').hidden=true;return boot('lab_scan_1')}).then(function(){toast('Demo reset to scan 1.')}).catch(function(){$('#overlay').hidden=true})});
+var toastAct=null;function toast(msg,act){$('#toasttxt').textContent=msg;toastAct=act||null;$('#toastbtn').hidden=!act;$('#toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){$('#toast').hidden=true},act?15000:5000)}
+$('#toastbtn').addEventListener('click',function(){$('#toast').hidden=true;if(toastAct)toastAct()});
+function startPoll(){clearInterval(pollTimer);if(!API)return;pollTimer=setInterval(function(){getJSON('api/scans').then(function(s){
+  if(s.length!==SCANS.length){var last=s[s.length-1];SCANS=s;toast('New scan available: '+(last.label||last.id),function(){boot(last.id)})}}).catch(function(){API=false;setLive()})},20000)}
 boot();
+
+/* ---------- live background: drifting network with data packets ---------- */
+(function(){var c=document.getElementById('bgfx'),x=c.getContext('2d'),W,H,N=[],P=[],dpr=Math.min(window.devicePixelRatio||1,2),run=true;
+  function size(){W=c.clientWidth;H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
+    var n=Math.round(Math.min(110,W*H/17000));N=[];for(var i=0;i<n;i++)N.push({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25,r:Math.random()*1.6+.6,hot:Math.random()<.06})}
+  function frame(){x.clearRect(0,0,W,H);var D=150,i,j,a,b,dx,dy,d;
+    for(i=0;i<N.length;i++){a=N[i];a.x+=a.vx;a.y+=a.vy;if(a.x<0||a.x>W)a.vx*=-1;if(a.y<0||a.y>H)a.vy*=-1}
+    for(i=0;i<N.length;i++)for(j=i+1;j<N.length;j++){a=N[i];b=N[j];dx=a.x-b.x;dy=a.y-b.y;d=dx*dx+dy*dy;
+      if(d<D*D){var o=(1-Math.sqrt(d)/D)*.34;x.strokeStyle='rgba(46,230,166,'+o+')';x.lineWidth=.7;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke();
+        if(P.length<14&&Math.random()<.0006)P.push({a:a,b:b,t:0,red:Math.random()<.18})}}
+    for(i=0;i<N.length;i++){a=N[i];x.fillStyle=a.hot?'rgba(251,90,114,.8)':'rgba(46,230,166,.7)';x.beginPath();x.arc(a.x,a.y,a.r,0,6.283);x.fill();
+      if(a.hot){x.strokeStyle='rgba(251,90,114,.25)';x.beginPath();x.arc(a.x,a.y,a.r+4+2*Math.sin(Date.now()/400),0,6.283);x.stroke()}}
+    for(i=P.length-1;i>=0;i--){var p=P[i];p.t+=.012;if(p.t>=1){P.splice(i,1);continue}
+      var px=p.a.x+(p.b.x-p.a.x)*p.t,py=p.a.y+(p.b.y-p.a.y)*p.t;x.fillStyle=p.red?'#FB5A72':'#9CFFDA';x.shadowColor=x.fillStyle;x.shadowBlur=10;x.beginPath();x.arc(px,py,1.8,0,6.283);x.fill();x.shadowBlur=0}
+    if(run&&!RM)requestAnimationFrame(frame)}
+  size();window.addEventListener('resize',size);
+  document.addEventListener('visibilitychange',function(){var was=run;run=!document.hidden;if(run&&!was&&!RM)requestAnimationFrame(frame)});
+  frame()})();
 })();
 </script>
 </body>
