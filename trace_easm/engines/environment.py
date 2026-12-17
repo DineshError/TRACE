@@ -50,6 +50,9 @@ def model():
     return _model
 
 
+WEAK = 0.3   # below this, a text-only non-production guess is ignored (set from a real Grafana scan, not the lab)
+
+
 def classify(host: str, http: dict | None) -> dict:
     cues = []
     rule = None
@@ -81,8 +84,24 @@ def classify(host: str, http: dict | None) -> dict:
             label, conf = rule, 0.6 + 0.3 * p_rule
     else:
         label, conf = best, pbest
+        if best != "Production" and "robots_disallow_all" in doc:
+            # robots.txt blocking all crawlers is common on production apps too (Grafana, admin
+            # panels, APIs). It may support other evidence, but must never decide on its own.
+            p2 = m.predict_proba([doc.replace("robots_disallow_all", "")])[0]
+            if classes[int(np.argmax(p2))] == "Production":
+                label, conf = "Production", round(float(p2.max()) * 0.6, 3)
+                cues = [c for c in cues if "robots" not in c] + [
+                    "robots.txt blocks crawlers (common in production too, not used on its own)"]
+        if label != "Production" and conf < WEAK and http:
+            # any other single weak page signal is not enough either
+            cues.insert(0, f"weak sign of {label} ignored ({conf:.0%}); assumed production")
+            label, conf = "Production", round(0.4 * (1 - conf), 3)
         if not cues:
-            cues.append("no environment token; page reads as " + best.lower())
+            if http:
+                cues.append("no environment token; page reads as " + best.lower())
+            else:   # nothing was fetched: say so instead of describing a page we never saw
+                conf = min(conf, 0.3)
+                cues.append("no environment token in the name; no page fetched, so assumed " + best.lower())
     return {"environment": label, "confidence": round(conf, 3), "cues": cues[:4],
             "text_model": {c: round(float(p), 3) for c, p in zip(classes, probs)}}
 
@@ -94,7 +113,10 @@ def prod_twins(assets: list[dict], http: dict, threshold: float = 0.55) -> dict[
     if not prod or not nonprod:
         return {}
     docs = {h: text_of(http[h]) for h in prod + nonprod}
-    vec = TfidfVectorizer(ngram_range=(1, 2)).fit(list(docs.values()))
+    try:
+        vec = TfidfVectorizer(ngram_range=(1, 2)).fit(list(docs.values()))
+    except ValueError:  # all pages blank
+        return {}
     P = vec.transform([docs[h] for h in prod])
     out = {}
     for h in nonprod:

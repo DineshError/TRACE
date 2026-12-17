@@ -28,6 +28,7 @@ def discover(obs: dict, owned: list[str], seed_domains: list[str]) -> dict:
     vendors: dict[str, dict] = {}
     links: list[dict] = []
     takeovers: list[dict] = []
+    dangling: list[dict] = []
     owned_set = set(owned)
     own_apexes = {apex_of(h) for h in owned} | set(seed_domains)
 
@@ -52,10 +53,14 @@ def discover(obs: dict, owned: list[str], seed_domains: list[str]) -> dict:
             v["evidence"].append(e.to_dict())
             links.append({"vendor": v["name"], "host": h, "relation": "cname_to", "evidence": [e.to_dict()], "confidence": 0.97})
             if rec.get("CNAME_target_status") == "NXDOMAIN":
-                prone = bool(cv and cv.get("takeover_prone"))
-                takeovers.append({"host": h, "cname": cname, "vendor": v["name"], "takeover_prone": prone,
-                                  "confidence": 0.95 if prone else 0.7,
-                                  "evidence": [e.to_dict(), ev("dns_resolution", f"{cname} returns NXDOMAIN", at).to_dict()]})
+                evid = [e.to_dict(), ev("dns_resolution", f"{cname} returns NXDOMAIN", at).to_dict()]
+                if cv and not cv.get("takeover_prone"):
+                    # Dangling, but this provider does not let a stranger claim the name: clean-up, not takeover.
+                    dangling.append({"host": h, "cname": cname, "vendor": v["name"], "confidence": 0.9, "evidence": evid})
+                else:
+                    prone = bool(cv and cv.get("takeover_prone"))
+                    takeovers.append({"host": h, "cname": cname, "vendor": v["name"], "takeover_prone": prone,
+                                      "verify": not prone, "confidence": 0.95 if prone else 0.6, "evidence": evid})
         http = obs["http"].get(h) or {}
         html = http.get("html", "")
         for s in http.get("scripts", []):
@@ -100,4 +105,4 @@ def discover(obs: dict, owned: list[str], seed_domains: list[str]) -> dict:
         v["risk"] = "Critical" if score >= 0.85 else "High" if score >= 0.65 else "Medium" if score >= 0.4 else "Low"
         v["unpinned_scripts"] = unpinned
         out.append(v)
-    return {"vendors": sorted(out, key=lambda v: -v["risk_score"]), "links": links, "takeovers": takeovers}
+    return {"vendors": sorted(out, key=lambda v: -v["risk_score"]), "links": links, "takeovers": takeovers, "dangling": dangling}

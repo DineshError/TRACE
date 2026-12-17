@@ -1,0 +1,24 @@
+organisation: vulnweb.com
+seed_domains: &id001
+- vulnweb.com
+keywords:
+- vulnweb
+inventory:
+- testphp.vulnweb.com
+- vulnweb.com
+- www.vulnweb.com
+active_checks:
+  enabled: true
+  allow_apexes: *id001
+crown_jewels:
+- id: main_data
+  name: vulnweb.com application data
+  serves_via:
+  - testphp.vulnweb.com
+  - vulnweb.com
+  - www.vulnweb.com
+  leak_markers: []
+business_tags: {}
+authorisation:
+  type: public_test_site
+  reference: https://docs.invicti.com/appsec/authorized-target-scanning-policy

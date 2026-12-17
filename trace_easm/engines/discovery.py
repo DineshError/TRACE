@@ -65,3 +65,32 @@ def predict_subdomains(owned: list[str], apex: str, resolve, top_n: int = 20) ->
     return {"grammar": {"environments": dict(envs), "functions": dict(funcs)},
             "queried": queried, "hits": hits,
             "hit_rate": round(len(hits) / len(queried), 3) if queried else 0.0}
+
+
+# Common names under an organisation's own domain. Used only when certificate
+# logs give little (crt.sh down, or HTTP-only sites that never had a certificate).
+# Plain DNS lookups of the organisation's own names: passive, nothing is sent to
+# the hosts themselves.
+COMMON_NAMES = ["www", "mail", "api", "portal", "login", "netbanking", "ib", "m", "mobile", "app", "secure", "online",
+                "vpn", "remote", "sso", "auth", "id", "dev", "uat", "test", "staging", "sandbox", "careers", "blog",
+                "docs", "support", "help", "status", "cdn", "static", "partner", "payments", "pay", "cards", "loans",
+                "investor", "corporate", "rest", "testphp", "testasp", "testaspnet", "testhtml5"]
+
+
+def wordlist_sweep(seeds: list[str], known: set, resolve, min_known: int = 10) -> dict:
+    """Fallback discovery: when fewer than min_known hosts are known for a seed,
+    look up common names under it by DNS."""
+    queried, hits = [], []
+    for apex in seeds:
+        have = [h for h in known if h == apex or h.endswith("." + apex)]
+        if len(have) >= min_known:
+            continue
+        for n in COMMON_NAMES:
+            host = f"{n}.{apex}"
+            if host in known:
+                continue
+            ok = bool(resolve(host))
+            queried.append(host)
+            if ok:
+                hits.append(host)
+    return {"queried": len(queried), "hits": hits}

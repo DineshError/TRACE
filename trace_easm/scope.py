@@ -32,6 +32,7 @@ class Scope:
     authorisation: dict | None = None
     public_fetch_outside_scope: bool = False
     approved_hosts: list = field(default_factory=list)   # [{"host", "reason"}], exact host names only
+    local_lab: dict = field(default_factory=dict)        # {"www.trace-lab.internal": "127.0.0.1:18081"}
     ownership_verified: bool = False
     audit: list[dict] = field(default_factory=list)
 
@@ -52,6 +53,7 @@ class Scope:
             authorisation=d.get("authorisation"),
             public_fetch_outside_scope=bool(d.get("public_fetch_outside_scope", False)),
             approved_hosts=cls.validate_approved(d.get("approved_third_party_hosts") or []),
+            local_lab=cls.validate_local_lab(d.get("local_lab") or {}, [x.lower() for x in d["seed_domains"]]),
         )
 
     @classmethod
@@ -101,6 +103,35 @@ class Scope:
             business_tags={}, authorisation=auth, approved_hosts=approved,
         )
 
+    RESERVED_TLDS = (".internal", ".test", ".localhost")
+
+    @classmethod
+    def validate_local_lab(cls, mapping: dict, seeds: list[str]) -> dict:
+        """A team's own containers, reachable only on this machine or a private
+        network. Names must sit under a reserved, never-public domain (.internal,
+        .test, .localhost) and point at a loopback or private address with a port,
+        so a local lab can never send a request to a real internet host."""
+        import ipaddress
+        out = {}
+        if not mapping:
+            return out
+        for seed in seeds:
+            if not seed.endswith(cls.RESERVED_TLDS):
+                raise ValueError(f"local_lab needs reserved seed domains (.internal, .test, .localhost), not {seed}")
+        for host, target in mapping.items():
+            host = str(host).lower().rstrip(".")
+            if not host.endswith(cls.RESERVED_TLDS) or not any(host == s or host.endswith("." + s) for s in seeds):
+                raise ValueError(f"local_lab host {host} must be under the reserved seed domains")
+            ip, _, port = str(target).rpartition(":")
+            try:
+                addr = ipaddress.ip_address(ip)
+            except ValueError:
+                raise ValueError(f"local_lab target for {host} must be IP:port, got {target}") from None
+            if not (addr.is_loopback or addr.is_private) or not port.isdigit() or not 1 <= int(port) <= 65535:
+                raise ValueError(f"local_lab target for {host} must be a loopback or private IP with a port, got {target}")
+            out[host] = f"{ip}:{port}"
+        return out
+
     @staticmethod
     def validate_approved(items: list) -> list[dict]:
         """Bank-branded SaaS hosts (e.g. aubank.vendor.com) the bank has approved
@@ -147,10 +178,13 @@ class Scope:
         ok = self.proof_record is not None and any(self.proof_record in t for t in txt_records)
         reason = "TXT proof found"
         auth = self.authorisation or {}
-        if not ok and auth.get("type") in ("public_test_site", "written_permission") and auth.get("reference"):
+        own_lab_ok = auth.get("type") != "own_lab" or all(s.endswith(self.RESERVED_TLDS) for s in self.seed_domains)
+        if not own_lab_ok:
+            reason = "own_lab authorisation is only valid for reserved lab domains (.internal, .test, .localhost)"
+        if not ok and own_lab_ok and auth.get("type") in ("public_test_site", "written_permission", "own_lab") and auth.get("reference"):
             ok = True
             reason = f"Authorised by {auth['type'].replace('_', ' ')}: {auth['reference']}"
-        elif not ok:
+        elif not ok and own_lab_ok:
             reason = "TXT proof missing: active checks stay off"
         self.ownership_verified = ok
         self._log("verify_ownership", ",".join(self.seed_domains), ok, reason)

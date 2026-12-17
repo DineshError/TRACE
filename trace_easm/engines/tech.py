@@ -1,6 +1,7 @@
 """Technology and version detection with evidence and confidence."""
 from __future__ import annotations
 
+import json
 import re
 
 from ..models import ev
@@ -33,6 +34,7 @@ HEADER_RULES = [
 BODY_RULES = [
     (r'<meta name="generator" content="WordPress (\d+\.\d+(?:\.\d+)?)"', "wordpress", 0.9, "html meta generator"),
     (r"Apache Tomcat/(\d+\.\d+\.\d+)", "tomcat", 0.9, "default error page"),
+    (r'"buildInfo":\{[^{}]*?"version":"(\d+\.\d+\.\d+)"', "grafana", 0.9, "Grafana page boot data"),
     (r"Grafana login", "grafana", 0.6, "page text"),
     (r"Spring Boot actuator", "spring_framework", 0.6, "page text"),
 ]
@@ -82,8 +84,16 @@ def detect(host: str, obs: dict) -> list[dict]:
             add("openssh", m.group(1), 0.95, ev(f"tcp_banner:{port}", banner, at),
                 distro=(m.group(2) or "").split("-")[0] or None, build=f"{m.group(1)} {m.group(2) or ''}".strip())
     for path, res in (obs.get("probes", {}).get(host) or {}).items():
-        if "actuator" in path:
-            add("spring_framework", None, 0.8, ev("authorised_probe", f"GET {path} -> {res['status']} {res['body'][:80]}", at))
+        if "actuator" in path and res.get("status", 500) < 400:
+            # A real Spring Boot actuator answers with JSON such as {"status":"UP"}. Many web apps
+            # (Grafana, single-page apps) answer every path with their normal HTML page and status 200,
+            # which must not count as Spring.
+            try:
+                body = json.loads(res.get("body") or "")
+            except ValueError:
+                body = None
+            if isinstance(body, dict) and ("status" in body or "_links" in body):
+                add("spring_framework", None, 0.8, ev("authorised_probe", f"GET {path} -> {res['status']} {res['body'][:80]}", at))
     out = []
     for t in found.values():
         t["confidence"] = round(min(0.99, t["confidence"] + 0.03 * (len(t["evidence"]) - 1)), 3)

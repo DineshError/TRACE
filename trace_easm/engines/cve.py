@@ -60,13 +60,15 @@ def _check(pre: dict, cve: dict, tech: dict, obs: dict, back: dict) -> tuple[str
     if t == "probe":
         res = (obs.get("probes", {}).get(host) or {}).get(pre["path"])
         if res is None:
-            return "unknown", "Needs an authorised in-scope check of " + pre["path"]
+            return "unknown", ("Not tested: confirming this needs an exploit-style request (GET " + pre["path"] +
+                               "), which TRACE never sends. Confirm with the asset owner, or patch.")
         ok = res["status"] < 400 and pre.get("expect", "") in res.get("body", "")
-        return ("met" if ok else "refuted"), f"Authorised check GET {pre['path']} -> {res['status']}"
+        return ("met" if ok else "refuted"), (f"Recorded lab check GET {pre['path']} -> {res['status']} "
+                                              "(Acme Lab data; live scans never send this request)")
     if t == "probe_json":
         res = (obs.get("probes", {}).get(host) or {}).get(pre["path"])
         if res is None:
-            return "unknown", "Needs an authorised check of " + pre["path"]
+            return "unknown", "Not checked: would need GET " + pre["path"] + ", which TRACE does not request. Ask the asset owner."
         try:
             val = json.loads(res["body"]).get(pre["field"])
         except ValueError:

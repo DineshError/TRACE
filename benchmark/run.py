@@ -149,6 +149,26 @@ def main():
             "evaluated_pairs": len(keys),
             "remaining_false_positives": sorted(flagged - pos)}
 
+    # Same lab, but only with the checks a live scan actually sends (no exploit-style requests).
+    from trace_easm.collectors.live import SAFE_PROBES
+
+    class LiveLike(LabSource):
+        def collect(self, scope):
+            obs = super().collect(scope)
+            obs["probes"] = {h: {p: v for p, v in d.items() if p in SAFE_PROBES} for h, d in obs.get("probes", {}).items()}
+            return obs
+
+        def fetch(self, host, scope):
+            out = super().fetch(host, scope)
+            if out.get("probes"):
+                out["probes"] = {p: v for p, v in out["probes"].items() if p in SAFE_PROBES}
+            return out
+    rl = run(LiveLike(LAB / "scan_1.json"), Scope.load(LAB / "scope.yaml"), scan_id="live_like")
+    fl = {c["key"] for c in rl["cves"] if c["verdict"] in ("Applicable", "Likely")}
+    cvem["live_like_safe_checks_only"] = {**prf(len(fl & pos), len(fl - pos), len(pos - fl)),
+        "verdicts": {v: sum(1 for c in rl["cves"] if c["verdict"] == v) for v in ("Applicable", "Likely", "Unknown", "Not applicable")},
+        "note": "Recorded exploit-style checks removed: what a live scan can conclude."}
+
     tp_t, tp_p = set(gt["third_parties"]), {v["name"] for v in r1["third_parties"]}
     thirdm = prf(len(tp_t & tp_p), len(tp_p - tp_t), len(tp_t - tp_p))
     thirdm["takeover_detected"] = sorted(t["host"] for t in r1["takeovers"]) == gt["takeover"]
@@ -212,6 +232,7 @@ def main():
           f"| Technology | Product+version accuracy | {techm['product_and_version_accuracy']:.0%} of {techm['items_in_truth']} |",
           f"| CVE mapping | Precision naive -> TRACE | {nai['precision']:.2f} -> {eng['precision']:.2f} (recall {eng['recall']:.2f}) |",
           f"| CVE mapping | False positives removed | {cvem['false_positive_reduction']:.0%} ({nai['fp']} -> {eng['fp']}) |",
+          f"| CVE mapping | Same, safe live checks only | precision {cvem['live_like_safe_checks_only']['precision']:.2f}, recall {cvem['live_like_safe_checks_only']['recall']:.2f}, false positives {cvem['live_like_safe_checks_only']['fp']} (no exploit-style requests) |",
           f"| Third parties | Precision / recall | {thirdm['precision']:.2f} / {thirdm['recall']:.2f}; takeover found: {thirdm['takeover_detected']} |",
           f"| Threat intel | Org-matching precision / recall | {t2['precision']:.2f} / {t2['recall']:.2f} over {tim['mentions_scan_2']} mentions; look-alike companies rejected {tim['look_alike_companies_rejected']} |",
           f"| Threat intel | Corroboration precision / recall | {c2['precision']:.2f} / {c2['recall']:.2f}; new leads in scan 2: {tim['new_leads_detected_scan_2']} |",

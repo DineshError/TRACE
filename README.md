@@ -87,6 +87,17 @@ Live scans are deliberately slow: about 3 seconds between hosts with random jitt
 
 TRACE builds the scope from the domain (apex, `www`, the host you gave, one crown jewel for the site's data), saves it to `scopes/<domain>.yaml` and runs the scan. The dashboard shortens host names for whichever domain was scanned. For a richer result, edit the saved file (known inventory, crown jewels, business tags) and rerun with `--live scopes/<domain>.yaml`.
 
+### Bank-branded SaaS hosts
+
+The panel said a vendor host such as `aubank.<saas>.com` that shows the bank's logo is in scope. TRACE contacts such a host only if it is approved by exact name, with the written approval as the reason:
+
+```bash
+python -m trace_easm scan --domain au.bank.in,aubank.in --authorised-by "HackerEarth email 2026-12-18" \
+  --approve-host aubank.example-saas.com
+```
+
+Wildcards (`*.vendor.com`) and whole vendor domains (`vendor.com`) are refused, because they would cover the vendor's other customers. Without `--authorised-by` the approval is refused. Approved hosts join the inventory, get the same gentle checks as the bank's own hosts, and every request to them is logged with the approval reference. Check the logo or favicon yourself before approving a host.
+
 The API takes the same shortcut: `POST /api/scans {"mode": "live", "domain": "testphp.vulnweb.com", "public_test_site": "https://..."}` (needs `TRACE_ALLOW_LIVE=1`).
 
 ## Scanning real public test sites
@@ -110,9 +121,17 @@ Only scan domains your organisation owns and has authorised you to assess.
 
 What a live scan does:
 
-* **Passive:** certificate transparency search (crt.sh) and public DNS lookups.
-* **Public fetch:** one request to each candidate's home page (as a browser would) to read its title, headers, analytics IDs and favicon for attribution.
-* **Active, in scope only:** same-origin JavaScript and a short list of safe probes for API specifications (`/openapi.json`, `/swagger.json`, `/graphql`, ...). The scope guard refuses any active check outside the allowed apex domains or before ownership is verified, and logs every decision.
+* **Without authorisation (default): fully passive.** Certificate-transparency search (crt.sh), public DNS, and the threat-intel lookups below. TRACE sends no request at all to the target's servers.
+* **With authorisation** (`--authorised-by`, `--public-test-site` or the TXT proof): one home-page, favicon and robots.txt request per host, same-origin JavaScript, and a short list of safe GET probes for API specifications (`/openapi.json`, `/swagger.json`, `/graphql`, ...). Only for hosts inside the authorised domains.
+* **Never:** requests to hosts outside the authorised domains (other companies, payment gateways, look-alike sites). Redirects that leave the authorised domains are recorded, not followed. No logins, no payloads, no exploitation, no port scanning.
+* **Gentle by design:** about 3 s between hosts and 1 s between requests (random jitter), and a hard cap of 1,000 HTTP requests per scan (`TRACE_PAUSE`, `TRACE_REQUEST_PAUSE`, `TRACE_MAX_REQUESTS`). The User-Agent names TRACE so the bank's SOC can recognise the traffic.
+* **Ownership needs evidence, not just a name.** A host under the bank's own domains is the bank's. Any other host is only claimed with a real link (shared certificate, network, registrant, name servers, analytics ID, favicon or matching page). Look-alike names with no link are never put in the inventory; if they look like phishing (brand + a lure word such as kyc, login or netbanking) they appear as threat-intel leads instead.
+* **Every decision is in the audit log**, including each request that was refused and why.
+* **Robust discovery:** crt.sh is retried three times, then Cert Spotter is used for the seed domains. If certificates still give few hosts (or the sites are HTTP-only and never had a certificate), TRACE checks about 40 common names under the seed domains by DNS. Assets from the previous scan are always re-checked, so "removed" means the name no longer resolves.
+* **Honest results:** a host that could not be reached is marked *Unreachable* with the error, and hosts in a passive scan are marked *Passive only*, so "nothing found" is never confused with "not checked".
+* **Look-alike domains on the bank's own name servers** are shown as *Needs review* (probably a defensive registration), not as phishing alarms.
+
+Data that leaves the machine: only the public seed domain names (to crt.sh, Cert Spotter as a fallback, GitHub code search, OTX, URLhaus) and look-alike names (to DNS). Discovered host names are not shared with third-party services unless `TRACE_INTEL_SHARE_HOSTS=1`. The direct Anthropic API is off unless `TRACE_ALLOW_EXTERNAL_LLM=1`; use Bedrock in ap-south-1 instead (below).
 
 The live collectors have been written against the same data contract as the lab, but they were not exercised against the internet in the build environment. Run one live scan on a domain you control before relying on them. ASN and RDAP lookups are not in the live build yet.
 

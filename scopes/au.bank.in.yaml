@@ -1,0 +1,24 @@
+organisation: au.bank.in, aubank.in
+seed_domains: &id001
+- au.bank.in
+- aubank.in
+keywords:
+- aubank
+inventory:
+- au.bank.in
+- aubank.in
+- www.au.bank.in
+- www.aubank.in
+active_checks:
+  enabled: false
+  allow_apexes: *id001
+crown_jewels:
+- id: main_data
+  name: au.bank.in application data
+  serves_via:
+  - au.bank.in
+  - aubank.in
+  - www.au.bank.in
+  - www.aubank.in
+  leak_markers: []
+business_tags: {}

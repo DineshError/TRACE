@@ -92,18 +92,36 @@ def gather(scope, assets: list[dict], resolver, pause: float | None = None, now:
     mentions, coverage = [], []
     now = now or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     seeds = scope.seed_domains
+    if getattr(scope, "local_lab", None):
+        # A local lab uses reserved names that exist nowhere else: nothing to look up outside.
+        return [], [{"source": "External threat-intel sources", "status": "skipped: local lab (reserved domain)"}]
 
     # 1. typosquat sweep (DNS only)
     try:
         hits = 0
+        q = getattr(resolver, "q", None)
+        bank_ns = {}
+        if q:
+            for a in seeds:
+                ns = frozenset(n.lower().rstrip(".") for n in q(a, "NS"))
+                if ns:
+                    bank_ns[a] = ns
         for d in typosquats(scope):
             time.sleep(pause)
             rec = resolver(d)
             if rec and (rec.get("A") or rec.get("CNAME")):
                 hits += 1
-                mentions.append({"id": "dns:" + d, "kind": "phishing", "source": "Typosquat DNS sweep", "reliability": "C",
-                                 "first_seen": now, "url": "", "text": "Registered domain that imitates the brand (registration alone is not proof of abuse).",
-                                 "indicators": {"domains": [d]}})
+                m = {"id": "dns:" + d, "kind": "phishing", "source": "Typosquat DNS sweep", "reliability": "C",
+                     "first_seen": now, "url": "", "text": "Registered domain that imitates the brand (registration alone is not proof of abuse).",
+                     "indicators": {"domains": [d]}}
+                # Same name servers as one of the bank's domains: almost certainly the
+                # bank's own defensive registration, not a phishing site.
+                if q and bank_ns:
+                    ns = frozenset(n.lower().rstrip(".") for n in q(d, "NS"))
+                    same = next((a for a, bns in bank_ns.items() if ns and ns == bns), None)
+                    if same:
+                        m["defensive_hint"] = f"Uses the same name servers as {same} ({', '.join(sorted(ns))})"
+                mentions.append(m)
         scope._log("intel_typosquat_sweep", ",".join(seeds), True, "passive DNS lookups of look-alike names")
         coverage.append({"source": "Typosquat DNS sweep", "status": f"ran: {hits} registered look-alikes"})
     except Exception as e:  # noqa: BLE001

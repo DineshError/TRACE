@@ -1,0 +1,34 @@
+# TRACE local lab: deliberately outdated real servers in Docker, run by the team in
+# its own Codespace, with pages for a fictional bank. Start them with:
+#   bash scripts/local_lab.sh up
+# Then scan with:
+#   python -m trace_easm scan --live scopes/local-lab.yaml
+#
+# Safety: names are under the reserved .internal domain (never public) and point to
+# 127.0.0.1 ports, so this scope can only ever reach the team's own containers.
+# Certificate search, public DNS and outside threat-intel sources are skipped.
+organisation: TRACE Lab Bank (fictional, own containers)
+seed_domains:
+  - trace-lab.internal
+keywords: [trace-lab]
+authorisation:
+  type: own_lab
+  reference: "Containers started by the team in its own Codespace (scripts/local_lab.sh)"
+local_lab:
+  www.trace-lab.internal: "127.0.0.1:18081"       # Apache httpd 2.4.49, public website
+  portal.trace-lab.internal: "127.0.0.1:18082"    # nginx 1.18.0, NetBanking login
+  status.trace-lab.internal: "127.0.0.1:18083"    # Grafana 8.2.0, not in the inventory
+  uat.trace-lab.internal: "127.0.0.1:18084"       # nginx 1.18.0, forgotten UAT copy of the portal
+inventory:                 # what the "bank" knows about; status and uat must be discovered
+  - www.trace-lab.internal
+  - portal.trace-lab.internal
+active_checks:
+  enabled: true          # only the safe GET checks in trace_easm/collectors/live.py
+  allow_apexes: [trace-lab.internal]
+crown_jewels:
+  - id: lab_customer_data
+    name: Lab customer data (fictional)
+    serves_via: [portal.trace-lab.internal]
+    leak_markers: []
+business_tags:
+  portal.trace-lab.internal: login

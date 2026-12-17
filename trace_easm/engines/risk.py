@@ -47,10 +47,20 @@ def exposures(assets: list[dict], apis: list[dict], third: dict, obs: dict, tech
                         "evidence": t["evidence"][:2] + [ev("eol_catalogue", e["note"], at).to_dict()]})
     for a in assets:
         h = a["host"]
-        if a["environment"] != "Production" and (obs["http"].get(h) or obs["dns"].get(h, {}).get("A")):
+        if a["environment"] != "Production" and a.get("internal_ip"):
+            # A private address is not reachable from the internet: the issue is the internal
+            # name leaking into public DNS (it tells attackers what exists inside).
+            ip = (obs["dns"].get(h) or {}).get("A", ["?"])[0]
+            out.append({"key": f"internal_name@{h}", "type": "internal_name_public_dns", "host": h, "severity": 0.2,
+                        "exploitability": 0.05,
+                        "title": f"Internal {a['environment'].lower()} host name published in public DNS (private address {ip})",
+                        "confidence": a["env_confidence"],
+                        "evidence": [ev("dns", f"{h} resolves to private address {ip}", at).to_dict(),
+                                     ev("environment_classifier", "; ".join(a["env_cues"]), at).to_dict()]})
+        elif a["environment"] != "Production" and (obs["http"].get(h) or obs["dns"].get(h, {}).get("A")):
             out.append({"key": f"nonprod_public@{h}", "type": "nonprod_public", "host": h, "severity": 0.5, "exploitability": 0.3,
                         "title": f"{a['environment']} environment reachable from the internet", "confidence": a["env_confidence"],
-                        "evidence": [ev("dns", f"{h} resolves publicly", at).to_dict(),
+                        "evidence": [ev("dns", f"{h} resolves in DNS and answers", at).to_dict(),
                                      ev("environment_classifier", "; ".join(a["env_cues"]), at).to_dict()]})
         html = (obs["http"].get(h) or {}).get("html", "")
         console = (obs.get("probes", {}).get(h) or {}).get("/console")
@@ -65,8 +75,14 @@ def exposures(assets: list[dict], apis: list[dict], third: dict, obs: dict, tech
                         "evidence": api["evidence"][-1:]})
     for t in third["takeovers"]:
         out.append({"key": f"takeover@{t['host']}", "type": "subdomain_takeover", "host": t["host"], "severity": 0.9,
-                    "exploitability": 0.7 if t["takeover_prone"] else 0.4, "title": f"Dangling CNAME to {t['vendor']} can be claimed",
+                    "exploitability": 0.7 if t["takeover_prone"] else 0.4,
+                    "title": (f"Dangling CNAME to {t['vendor']} can be claimed" if t["takeover_prone"]
+                              else f"Dangling CNAME to {t['vendor']}: check whether it can be claimed"),
                     "confidence": t["confidence"], "evidence": t["evidence"]})
+    for d in third.get("dangling", []):
+        out.append({"key": f"dangling@{d['host']}", "type": "dangling_cname", "host": d["host"], "severity": 0.2,
+                    "exploitability": 0.05, "title": f"Dangling CNAME to {d['vendor']} (DNS clean-up; {d['vendor']} does not allow claiming it)",
+                    "confidence": d["confidence"], "evidence": d["evidence"]})
     return out
 
 

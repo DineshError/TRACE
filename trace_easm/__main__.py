@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 from . import store
-from .pipeline import run
+from .pipeline import ENGINE_VERSION, run
 from .scope import Scope
 
 LAB = Path(__file__).resolve().parents[1] / "lab" / "acme_lab"
@@ -45,6 +45,10 @@ def main():
         scope = Scope.load(LAB / "scope.yaml")
         from .collectors.lab import LabSource
         prev = store.get_scan(f"lab_scan_{a.lab - 1}") if a.lab > 1 else None
+        if prev and prev.get("engine_version") != ENGINE_VERSION:   # stored by an older TRACE: refresh it
+            prev = run(LabSource(LAB / f"scan_{a.lab - 1}.json"), Scope.load(LAB / "scope.yaml"),
+                       scan_id=f"lab_scan_{a.lab - 1}", mode="lab")
+            store.save_scan(prev, label=f"Acme Lab replay, scan {a.lab - 1}")
         res = run(LabSource(LAB / f"scan_{a.lab}.json"), scope, prev=prev, scan_id=f"lab_scan_{a.lab}", mode="lab")
         store.save_scan(res, label=f"Acme Lab replay, scan {a.lab}")
     else:

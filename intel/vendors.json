@@ -1,15 +1,481 @@
 {
- "_note": "Vendor catalogue for the lab (fictional .example vendors). In production, extend with real SaaS, CDN and script providers.",
+ "_note": "Vendor catalogue for the lab (fictional .example vendors). In production, extend with real SaaS, CDN and script providers. Real-world vendors are matched by DNS suffix (CNAME, MX, SPF, NS, script host); takeover_prone marks services where a dangling CNAME can be claimed by someone else.",
  "vendors": [
-  {"suffix": "cloudedge.example", "name": "CloudEdge CDN", "category": "CDN / WAF", "criticality": 0.5, "takeover_prone": false},
-  {"suffix": "polyfill-cdn.example", "name": "polyfill-cdn", "category": "JavaScript library CDN", "criticality": 0.8, "takeover_prone": false},
-  {"suffix": "supportdesk.example", "name": "SupportDesk", "category": "Support widget (CRM)", "criticality": 0.5, "takeover_prone": false},
-  {"suffix": "paygate.example", "name": "PayGate", "category": "Payment SDK", "criticality": 0.9, "takeover_prone": false},
-  {"suffix": "promopages.example", "name": "PromoPages", "category": "Landing-page hosting", "criticality": 0.4, "takeover_prone": true},
-  {"suffix": "metricshub.example", "name": "MetricsHub", "category": "Analytics", "criticality": 0.4, "takeover_prone": false},
-  {"suffix": "mailrelay.example", "name": "MailRelay", "category": "Email delivery", "criticality": 0.6, "takeover_prone": false},
-  {"suffix": "dnshost.example", "name": "DNSHost", "category": "DNS provider", "criticality": 0.7, "takeover_prone": false},
-  {"suffix": "recruitly.example", "name": "Recruitly", "category": "Recruitment platform", "criticality": 0.2, "takeover_prone": true},
-  {"suffix": "chatbubble.example", "name": "ChatBubble", "category": "Chat widget", "criticality": 0.5, "takeover_prone": false}
+  {
+   "suffix": "protection.outlook.com",
+   "name": "Microsoft 365 (mail)",
+   "category": "Email",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "blob.core.windows.net",
+   "name": "Azure Blob Storage",
+   "category": "Cloud storage",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "googleusercontent.com",
+   "name": "Google Cloud",
+   "category": "Cloud hosting",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "polyfill-cdn.example",
+   "name": "polyfill-cdn",
+   "category": "JavaScript library CDN",
+   "criticality": 0.8,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "googletagmanager.com",
+   "name": "Google Tag Manager",
+   "category": "Analytics / tag manager",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "google-analytics.com",
+   "name": "Google Analytics",
+   "category": "Analytics",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "cdnjs.cloudflare.com",
+   "name": "cdnjs",
+   "category": "JavaScript library CDN",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "supportdesk.example",
+   "name": "SupportDesk",
+   "category": "Support widget (CRM)",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "promopages.example",
+   "name": "PromoPages",
+   "category": "Landing-page hosting",
+   "criticality": 0.4,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "metricshub.example",
+   "name": "MetricsHub",
+   "category": "Analytics",
+   "criticality": 0.4,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "chatbubble.example",
+   "name": "ChatBubble",
+   "category": "Chat widget",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "trafficmanager.net",
+   "name": "Azure Traffic Manager",
+   "category": "Cloud hosting",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "cloudedge.example",
+   "name": "CloudEdge CDN",
+   "category": "CDN / WAF",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "mailrelay.example",
+   "name": "MailRelay",
+   "category": "Email delivery",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "recruitly.example",
+   "name": "Recruitly",
+   "category": "Recruitment platform",
+   "criticality": 0.2,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "elb.amazonaws.com",
+   "name": "AWS Elastic Load Balancing",
+   "category": "Cloud hosting",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "azurewebsites.net",
+   "name": "Microsoft Azure App Service",
+   "category": "Cloud hosting",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "s3.amazonaws.com",
+   "name": "Amazon S3",
+   "category": "Cloud storage",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "paygate.example",
+   "name": "PayGate",
+   "category": "Payment SDK",
+   "criticality": 0.9,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "dnshost.example",
+   "name": "DNSHost",
+   "category": "DNS provider",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "doubleclick.net",
+   "name": "Google Ads",
+   "category": "Advertising",
+   "criticality": 0.4,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "cloudflare.net",
+   "name": "Cloudflare",
+   "category": "CDN / WAF",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "cloudflare.com",
+   "name": "Cloudflare",
+   "category": "CDN / WAF",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "akamaiedge.net",
+   "name": "Akamai",
+   "category": "CDN / WAF",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "cloudfront.net",
+   "name": "Amazon CloudFront",
+   "category": "CDN",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "googlemail.com",
+   "name": "Google",
+   "category": "Email / SaaS",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "salesforce.com",
+   "name": "Salesforce",
+   "category": "CRM SaaS",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "edgesuite.net",
+   "name": "Akamai",
+   "category": "CDN / WAF",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "amazonaws.com",
+   "name": "Amazon Web Services",
+   "category": "Cloud hosting",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "azureedge.net",
+   "name": "Azure CDN",
+   "category": "CDN",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "herokuapp.com",
+   "name": "Heroku",
+   "category": "Cloud hosting",
+   "criticality": 0.5,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "amazonses.com",
+   "name": "Amazon SES",
+   "category": "Email delivery",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "freshdesk.com",
+   "name": "Freshdesk",
+   "category": "Customer support SaaS",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "myshopify.com",
+   "name": "Shopify",
+   "category": "E-commerce SaaS",
+   "criticality": 0.5,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "appsflyer.com",
+   "name": "AppsFlyer",
+   "category": "Mobile attribution / deep links",
+   "criticality": 0.4,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "cloudapp.net",
+   "name": "Microsoft Azure",
+   "category": "Cloud hosting",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "sendgrid.net",
+   "name": "SendGrid",
+   "category": "Email delivery",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "mimecast.com",
+   "name": "Mimecast",
+   "category": "Email security",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "pphosted.com",
+   "name": "Proofpoint",
+   "category": "Email security",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "facebook.net",
+   "name": "Meta Pixel",
+   "category": "Advertising",
+   "criticality": 0.4,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "razorpay.com",
+   "name": "Razorpay",
+   "category": "Payment gateway",
+   "criticality": 0.8,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "billdesk.com",
+   "name": "BillDesk",
+   "category": "Payment gateway",
+   "criticality": 0.8,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "ccavenue.com",
+   "name": "CCAvenue",
+   "category": "Payment gateway",
+   "criticality": 0.8,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "jsdelivr.net",
+   "name": "jsDelivr",
+   "category": "JavaScript library CDN",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "edgekey.net",
+   "name": "Akamai",
+   "category": "CDN / WAF",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "azurefd.net",
+   "name": "Azure Front Door",
+   "category": "CDN / WAF",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "appspot.com",
+   "name": "Google App Engine",
+   "category": "Cloud hosting",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "netlify.app",
+   "name": "Netlify",
+   "category": "Static hosting",
+   "criticality": 0.5,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "outlook.com",
+   "name": "Microsoft 365 (mail)",
+   "category": "Email",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "mailgun.org",
+   "name": "Mailgun",
+   "category": "Email delivery",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "zendesk.com",
+   "name": "Zendesk",
+   "category": "Customer support SaaS",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "hubspot.com",
+   "name": "HubSpot",
+   "category": "Marketing SaaS",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "mktoweb.com",
+   "name": "Marketo",
+   "category": "Marketing SaaS",
+   "criticality": 0.5,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "shopify.com",
+   "name": "Shopify",
+   "category": "E-commerce SaaS",
+   "criticality": 0.5,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "volterra.io",
+   "name": "F5 Distributed Cloud",
+   "category": "CDN / WAF",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "akamai.net",
+   "name": "Akamai",
+   "category": "CDN / WAF",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "fastly.net",
+   "name": "Fastly",
+   "category": "CDN",
+   "criticality": 0.6,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "vercel.app",
+   "name": "Vercel",
+   "category": "Static hosting",
+   "criticality": 0.5,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "google.com",
+   "name": "Google",
+   "category": "Email / SaaS",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "onelink.me",
+   "name": "AppsFlyer OneLink",
+   "category": "Mobile attribution / deep links",
+   "criticality": 0.4,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "github.io",
+   "name": "GitHub Pages",
+   "category": "Static hosting",
+   "criticality": 0.5,
+   "takeover_prone": true
+  },
+  {
+   "suffix": "force.com",
+   "name": "Salesforce",
+   "category": "CRM SaaS",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "paytm.com",
+   "name": "Paytm",
+   "category": "Payment gateway",
+   "criticality": 0.8,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "unpkg.com",
+   "name": "unpkg",
+   "category": "JavaScript library CDN",
+   "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "zoho.com",
+   "name": "Zoho Mail",
+   "category": "Email",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "zoho.in",
+   "name": "Zoho Mail",
+   "category": "Email",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "payu.in",
+   "name": "PayU",
+   "category": "Payment gateway",
+   "criticality": 0.8,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "ves.io",
+   "name": "F5 Distributed Cloud",
+   "category": "CDN / WAF",
+   "criticality": 0.7,
+   "takeover_prone": false
+  }
  ]
 }

@@ -482,7 +482,8 @@ function assetDrawer(h){var a=asset(h);if(!a)return;var feats='';
   var votes=Object.keys(a.labelling_votes||{}).map(function(k){return k.replace('LF_','')+' '+(a.labelling_votes[k]>0?'+':'−')}).join(', ');
   openDrawer({title:a.host,sub:a.known?'In the customer inventory':'Shadow asset: not in the customer inventory',
     rows:[['Ownership',pct(a.confidence)+' calibrated'+(a.known?' (seed)':'')],['Environment',envChip(a.environment)+' '+pct(a.env_confidence)],['Cues',esc((a.env_cues||[]).join('; '))],
-      ['Technology',esc((a.technologies||[]).join(', ')||'None detected')],['Found by',esc((a.sources||[]).join(', '))]]
+      ['Technology',esc((a.technologies||[]).join(', ')||(a.unreachable?'Not checked: site unreachable':a.page_fetched===false?'Not checked: passive scan (no page fetched)':'None detected'))],
+      ['Web page',a.unreachable?'Unreachable ('+esc(a.unreachable)+')':a.page_fetched===false?'Not fetched (passive scan)':'Fetched'],['Found by',esc((a.sources||[]).join(', '))]]
       .concat(a.prod_twin?[['Prod Twin','Copy of '+esc(a.prod_twin.twin_of)+' ('+pct(a.prod_twin.similarity)+' similar)']]:[])
       .concat(votes?[['Weak-label votes','<span class="mono">'+esc(votes)+'</span>']]:[]),
     html:feats,ev:a.evidence,feedback:a.known?null:a.host})}
@@ -529,7 +530,7 @@ function renderOverview(){var s=R.summary;drawGauge(s.jewel_risk);
   $('#envbar').innerHTML=keys.map(function(k){return '<i style="width:'+(envs[k]/R.assets.length*100)+'%;background:'+ENVHEX[k]+'" title="'+k+'"></i>'}).join('');
   $('#envlegend').innerHTML=keys.map(function(k){return '<span><i class="sw" style="background:'+ENVHEX[k]+'"></i>'+k+'<b>'+envs[k]+'</b></span>'}).join('');
   var ch=R.changes||[];
-  $('#feed').innerHTML=ch.length?ch.map(function(c){var col={high:'c-red',medium:'c-amber',low:'c-cyan',info:'c-grey'}[c.severity];return '<li><span>'+chip(c.severity,col)+'</span><span>'+esc(c.detail)+'</span></li>'}).join(''):'<li><span>'+chip('baseline','c-grey')+'</span><span>First scan. Run the next scan to see change detection.</span></li>';
+  $('#feed').innerHTML=ch.length?ch.map(function(c){var col={high:'c-red',medium:'c-amber',low:'c-cyan',info:'c-grey'}[c.severity];return '<li><span>'+chip(c.severity,col)+'</span><span>'+esc(c.detail)+'</span></li>'}).join(''):'<li><span>'+chip('baseline','c-grey')+'</span><span>'+esc(R.baseline_note||'First scan. Run the next scan to see change detection.')+'</span></li>';
   playTerm()}
 
 function termLines(){var L=[],t=0,obs=R.observed_at.slice(11,19)||'00:00:00';
@@ -540,7 +541,12 @@ function termLines(){var L=[],t=0,obs=R.observed_at.slice(11,19)||'00:00:00';
   var blocked=(R.audit||[]).filter(function(a){return !a.allowed&&a.action!=='verify_ownership'}).length;
   var allowed=(R.audit||[]).filter(function(a){return a.allowed&&a.action!=='verify_ownership'}).length;
   L.push([ts(),'ok','scope  '+allowed+' active checks allowed in scope'+(blocked?', '+blocked+' refused':'')]);
-  L.push([ts(),'','collect  certificate transparency, DNS, HTTP, JavaScript, archived URLs']);
+  var C=R.collection||{};(C.certificate_search||[]).forEach(function(t){L.push([ts(),/failed/.test(t)?'wa':'',('ct     '+t)])});
+  Object.keys(C.wildcard_dns||{}).forEach(function(d){L.push([ts(),'wa','dns    '+d+' has wildcard DNS: names answered only by it are not counted'])});
+  if(C.wordlist&&C.wordlist.queried)L.push([ts(),'','dns    '+C.wordlist.queried+' common names checked · '+C.wordlist.hits.length+' found']);
+  var U=Object.keys(C.unreachable||{});if(U.length)L.push([ts(),'wa','http   '+U.length+' host'+(U.length===1?'':'s')+' unreachable: '+U.map(short).join(', ')]);
+  var fetched=(R.assets||[]).some(function(x){return x.page_fetched!==false});
+  L.push([ts(),'','collect  certificate transparency, DNS'+(fetched?', HTTP, JavaScript':' (passive: no requests to the hosts)')+(R.mode==='lab'?', archived URLs':'')]);
   L.push([ts(),'','attribution  '+R.assets.length+' hosts owned · '+R.summary.shadow_assets+' shadow · '+R.summary.lookalikes+' look-alike rejected']);
   L.push([ts(),'in','predictor  '+R.predictor.queried.length+' DNS queries → '+R.predictor.hits.length+' hidden hosts: '+R.predictor.hits.map(short).join(', ')]);
   L.push([ts(),'','environment  '+R.summary.non_production+' non-production · '+R.assets.filter(function(a){return a.prod_twin}).length+' Prod Twins']);
@@ -564,10 +570,14 @@ var afilter='all';
 function renderAssets(){var list=R.assets.filter(function(a){return afilter==='all'||(afilter==='shadow'&&a.shadow)||(afilter==='nonprod'&&a.environment!=='Production')||(afilter==='predicted'&&a.predicted)});
   $('#atbody').innerHTML=list.map(function(a){var fl=[];if(a.prod_twin)fl.push(chip('Prod Twin','c-red'));if(a.predicted)fl.push(chip('Predicted','c-cyan'));
     if((R.takeovers||[]).some(function(t){return t.host===a.host}))fl.push(chip('Takeover','c-red'));
+    if((R.dangling_cnames||[]).some(function(t){return t.host===a.host}))fl.push(chip('Dangling CNAME','c-grey'));
+    if(a.internal_ip)fl.push(chip('Private IP','c-grey'));
+    if(a.unreachable)fl.push(chip('Unreachable','c-amber'));else if(a.page_fetched===false)fl.push(chip('Passive only','c-grey'));
     return '<tr class="row" tabindex="0" data-a="'+esc(a.host)+'"><td><span class="host">'+esc(a.host)+'</span></td><td>'+envChip(a.environment)+'</td><td>'+(a.known?chip('Known','c-grey'):chip('Shadow','c-violet'))+'</td><td>'+barHtml(a.confidence)+'<span class="mono">'+pct(a.confidence)+'</span></td><td>'+esc((a.technologies||[]).slice(0,2).join(', '))+'</td><td>'+fl.join(' ')+'</td></tr>'}).join('');
   $$('#atbody tr').forEach(function(r){var h=r.getAttribute('data-a');r.addEventListener('click',function(){assetDrawer(h)});r.addEventListener('keydown',function(e){if(e.key==='Enter')assetDrawer(h)})});
-  var L=R.lookalikes||[];
-  $('#lookalikes').innerHTML='<h3>Rejected look-alikes</h3>'+(L.length?L.map(function(l){return '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 0"><span class="host">'+esc(l.host)+'</span>'+chip('Possible phishing look-alike','c-red')+'</div><p class="note" style="margin:2px 0 0">'+esc(l.why)+'. It fails the analytics, registrant and network checks.</p>'}).join(''):'<p class="note">None found.</p>')}
+  var L=R.lookalikes||[],HN=R.historical_names||[];
+  var hist=HN.length?'<h3 style="margin-top:16px">Historical names <span class="r">'+HN.length+' seen in certificates but not confirmed live in DNS</span></h3><p class="note" style="margin:0 0 6px">Not counted as assets. Worth a review: old names can be re-registered or forgotten in DNS later.</p><div class="mono" style="font-size:12px;color:var(--muted);max-height:120px;overflow:auto">'+HN.slice(0,300).map(function(x){return esc(x.host)+(x.reason&&x.reason.indexOf('wildcard')>=0?' (wildcard only)':'')}).join(' · ')+(HN.length>300?' …':'')+'</div>':'';
+  $('#lookalikes').innerHTML='<h3>Rejected look-alikes</h3>'+(L.length?L.map(function(l){return '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 0"><span class="host">'+esc(l.host)+'</span>'+chip('Possible phishing look-alike','c-red')+'</div><p class="note" style="margin:2px 0 0">'+esc(l.why)+'. It fails the analytics, registrant and network checks.</p>'}).join(''):'<p class="note">None found.</p>')+hist}
 $$('#afilters button').forEach(function(b){b.addEventListener('click',function(){afilter=b.getAttribute('data-f');$$('#afilters button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});renderAssets()})});
 
 /* ---------- apis ---------- */
@@ -732,8 +742,9 @@ function renderBench(){if(!BM){$('#bmtiles').innerHTML='<div class="card empty">
   var rows=[['Attribution precision / recall',a.precision.toFixed(2)+' / '+a.recall.toFixed(2)],['Prod Twins precision / recall',b.prod_twins.precision.toFixed(2)+' / '+b.prod_twins.recall.toFixed(2)],
     ['API recall',b.apis.recall.toFixed(2)],['Shadow API F1',b.apis.shadow_api.f1.toFixed(2)],['Technology product + version',pct(b.technology.product_and_version_accuracy)],
     ['Third parties precision / recall',b.third_parties.precision.toFixed(2)+' / '+b.third_parties.recall.toFixed(2)],['Subdomain takeover found',b.third_parties.takeover_detected?'Yes':'No'],
+    ].concat(c.live_like_safe_checks_only?[['CVE precision / recall, safe live checks only',c.live_like_safe_checks_only.precision.toFixed(2)+' / '+c.live_like_safe_checks_only.recall.toFixed(2)+' (no exploit-style requests)']]:[]).concat([
     ].concat(b.threat_intel?[['Threat-intel corroboration precision / recall',b.threat_intel.corroboration_scan_2.precision.toFixed(2)+' / '+b.threat_intel.corroboration_scan_2.recall.toFixed(2)],['New threat leads detected in scan 2',b.threat_intel.new_leads_detected_scan_2]]:[]).concat([
-    ['Environment errors',b.environment.errors.map(function(e){return short(e.host)+' ('+e.truth+' read as '+e.predicted+')'}).join('; ')||'None']]);
+    ['Environment errors',b.environment.errors.map(function(e){return short(e.host)+' ('+e.truth+' read as '+e.predicted+')'}).join('; ')||'None']]));
   $('#bmtable').innerHTML=rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="mono"><b>'+esc(r[1])+'</b></td></tr>'}).join('');
   $('#bmcaveat').textContent=b.caveat}
 

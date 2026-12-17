@@ -1,6 +1,6 @@
 {
   "dataset": "Acme Lab (fictional organisation, reserved .example domain), 2 recorded scans",
-  "generated_at": "2026-12-17T12:11:20Z",
+  "generated_at": "2026-12-17T14:21:19Z",
   "discovery": {
     "owned_hosts_in_truth": 21,
     "found": 21,
@@ -170,7 +170,22 @@
     "evaluated_pairs": 17,
     "remaining_false_positives": [
       "CVE-2023-25577@dev-payments.acme-lab.example"
-    ]
+    ],
+    "live_like_safe_checks_only": {
+      "precision": 0.833,
+      "recall": 1.0,
+      "f1": 0.909,
+      "tp": 5,
+      "fp": 1,
+      "fn": 0,
+      "verdicts": {
+        "Applicable": 0,
+        "Likely": 6,
+        "Unknown": 1,
+        "Not applicable": 10
+      },
+      "note": "Recorded exploit-style checks removed: what a live scan can conclude."
+    }
   },
   "third_parties": {
     "precision": 1.0,
@@ -305,20 +320,20 @@
     "note": "Modelled, illustrative probabilities used to rank fixes, not a forecast."
   },
   "performance": {
-    "pipeline_seconds_median": 0.055,
+    "pipeline_seconds_median": 0.047,
     "runs": 5,
     "stage_seconds": {
-      "collect": 0.0,
+      "collect": 0.001,
       "attribution": 0.011,
-      "prediction": 0.019,
-      "environment": 0.02,
+      "prediction": 0.013,
+      "environment": 0.019,
       "technology": 0.001,
       "apis": 0.0,
       "cve": 0.001,
       "third_parties": 0.0,
       "risk_scoring": 0.0,
       "threat_intel": 0.001,
-      "risk": 0.002
+      "risk": 0.001
     },
     "hosts_processed": 31
   },

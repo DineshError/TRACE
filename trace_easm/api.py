@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from . import store
 from .collectors.lab import LabSource
 from .engines import risk
-from .pipeline import run
+from .pipeline import ENGINE_VERSION, run
 from .scope import Scope
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +30,8 @@ ALLOW_LIVE = os.environ.get("TRACE_ALLOW_LIVE") == "1"
 def lab_scan(step: int) -> dict:
     scope = Scope.load(LAB / "scope.yaml")
     prev = store.get_scan(f"lab_scan_{step - 1}") if step > 1 else None
+    if prev and prev.get("engine_version") != ENGINE_VERSION:   # stored by an older TRACE: refresh it
+        prev = lab_scan(step - 1)
     res = run(LabSource(LAB / f"scan_{step}.json"), scope, prev=prev, scan_id=f"lab_scan_{step}", mode="lab")
     store.save_scan(res, label=f"Acme Lab replay, scan {step}")
     return res
@@ -38,7 +40,8 @@ def lab_scan(step: int) -> dict:
 @asynccontextmanager
 async def lifespan(_app):
     # The Acme Lab demo is always available, even when live scans already exist.
-    if not store.get_scan("lab_scan_1"):
+    first = store.get_scan("lab_scan_1")
+    if not first or first.get("engine_version") != ENGINE_VERSION:
         lab_scan(1)
     yield
 

@@ -57,3 +57,17 @@ def text_of(http: dict) -> str:
     body = re.sub(r"<script.*?</script>", " ", html, flags=re.S | re.I)
     body = re.sub(r"<[^>]+>", " ", body)
     return re.sub(r"\s+", " ", f"{http.get('title', '')} {body}").strip()
+
+
+INTERNAL_NETS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8", "fc00::/7", "fe80::/10", "::1/128")
+
+
+def is_internal_ip(ip: str) -> bool:
+    """Private, loopback or link-local address: not reachable from the internet.
+    (Documentation ranges such as 203.0.113.0/24, used by the fictional lab, count as public.)"""
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(a in ipaddress.ip_network(n) for n in INTERNAL_NETS if ipaddress.ip_network(n).version == a.version)

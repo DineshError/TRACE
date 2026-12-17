@@ -234,6 +234,9 @@ def analyse(mentions: list[dict], scope, assets: list[dict], lookalikes: list[di
         conf = round(p_org * support, 3)
         status = ("Not ours" if p_org < 0.2 else "Needs review" if p_org < 0.5
                   else "Corroborated" if corroborated else "Lead")
+        defensive = next((m["defensive_hint"] for m in ms if m.get("defensive_hint")), None)
+        if defensive and kind == "phishing" and status in ("Lead", "Needs review"):
+            status = "Needs review"   # probably the bank's own registration: confirm, don't raise an alarm
         ind = best.get("indicators", {}) or {}
         host = next((d for d in best["domains"] if d in owned), None) or \
             next((owned_ips[ip] for ip in ind.get("ips", []) if ip in owned_ips), None)
@@ -261,10 +264,13 @@ def analyse(mentions: list[dict], scope, assets: list[dict], lookalikes: list[di
                          "mention": m["id"]} for s, m in srcs.items()],
             "mentions": [m["id"] for m in ms],
             "evidence": sorted({(f["feature"], f["weight"], f["why"]) for m in ms for f in m["features"]}, key=lambda x: -abs(x[1])),
-            "corroboration": (f"{len(srcs)} independent sources" if len(srcs) >= 2 else
+            "defensive_hint": defensive,
+            "corroboration": (defensive + ": probably the bank's own defensive registration" if defensive and status == "Needs review" else
+                              f"{len(srcs)} independent sources" if len(srcs) >= 2 else
                               "1 reliable source + TRACE scan match" if corroborated else
                               "Single source: treat as a lead until corroborated"),
-            "action": _action(kind, host, shown),
+            "action": ("Confirm with the bank's domain team that it owns this name, then add it to the inventory." if defensive and status == "Needs review"
+                       else _action(kind, host, shown)),
         })
     leads = [{**l, "evidence": [{"feature": f, "weight": w, "why": y} for f, w, y in l["evidence"]]} for l in leads]
     order = {"Corroborated": 0, "Lead": 1, "Needs review": 2, "Not ours": 3}
