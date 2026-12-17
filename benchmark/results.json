@@ -1,6 +1,6 @@
 {
   "dataset": "Acme Lab (fictional organisation, reserved .example domain), 2 recorded scans",
-  "generated_at": "2026-12-17T10:24:52Z",
+  "generated_at": "2026-12-17T12:11:20Z",
   "discovery": {
     "owned_hosts_in_truth": 21,
     "found": 21,
@@ -29,18 +29,18 @@
     "shadow_assets_found": 14
   },
   "calibration": {
-    "ece_raw": 0.0373,
-    "ece_calibrated_loo": 0.0165,
+    "ece_raw": 0.0358,
+    "ece_calibrated_loo": 0.0144,
     "n": 31,
-    "brier_raw": 0.0024,
-    "brier_calibrated_loo": 0.001,
+    "brier_raw": 0.0022,
+    "brier_calibrated_loo": 0.0007,
     "reliability_raw": [
       [
         0.058,
         0
       ],
       [
-        0.973,
+        0.975,
         1
       ]
     ]
@@ -305,20 +305,20 @@
     "note": "Modelled, illustrative probabilities used to rank fixes, not a forecast."
   },
   "performance": {
-    "pipeline_seconds_median": 0.089,
+    "pipeline_seconds_median": 0.055,
     "runs": 5,
     "stage_seconds": {
-      "collect": 0.001,
-      "attribution": 0.025,
-      "prediction": 0.029,
-      "environment": 0.031,
+      "collect": 0.0,
+      "attribution": 0.011,
+      "prediction": 0.019,
+      "environment": 0.02,
       "technology": 0.001,
-      "apis": 0.001,
-      "cve": 0.002,
-      "third_parties": 0.001,
-      "risk_scoring": 0.001,
+      "apis": 0.0,
+      "cve": 0.001,
+      "third_parties": 0.0,
+      "risk_scoring": 0.0,
       "threat_intel": 0.001,
-      "risk": 0.005
+      "risk": 0.002
     },
     "hosts_processed": 31
   },

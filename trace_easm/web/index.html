@@ -442,7 +442,7 @@ var RM=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').
 /* ---------- data: live API, or a saved snapshot when hosted without a backend ---------- */
 function getJSON(u){return fetch(u,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
 function postJSON(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||r.status);return j})})}
-function loadScans(){return getJSON('api/scans').then(function(s){API=true;return s}).catch(function(){API=false;return getJSON(STATIC_BASE+'scans.json')})}
+function loadScans(){if(document.querySelector('meta[name="trace-static"]')){API=false;return getJSON(STATIC_BASE+'scans.json')}return getJSON('api/scans').then(function(s){API=true;return s}).catch(function(){API=false;return getJSON(STATIC_BASE+'scans.json')})}
 function loadScan(id){return API?getJSON('api/scans/'+id):getJSON(STATIC_BASE+id+'.json')}
 function loadBench(){return (API?getJSON('api/benchmark'):getJSON(STATIC_BASE+'benchmark.json')).catch(function(){return null})}
 
@@ -725,14 +725,15 @@ function renderBench(){if(!BM){$('#bmtiles').innerHTML='<div class="card empty">
     ['Calibration error',ca.ece_raw.toFixed(3)+' → '+ca.ece_calibrated_loo.toFixed(3),'ECE raw → calibrated (leave-one-out, n='+ca.n+')'],['Environment',pct(b.environment.accuracy),'accuracy on '+b.environment.n+' hosts'],
     ['CVE false positives',c.naive_version_matching.fp+' → '+c.trace_reasoner.fp,pct(c.false_positive_reduction)+' fewer than version matching'],['Monitoring',b.monitoring.detected+'/'+b.monitoring.expected_changes,'planted changes detected in scan 2'],
     ['Pipeline time',b.performance.pipeline_seconds_median+' s','median, '+b.performance.hosts_processed+' hosts']
-  ].map(function(t){return '<div class="card bm"><div class="k">'+t[0]+'</div><div class="n">'+t[1]+'</div><div class="l">'+t[2]+'</div></div>'}).join('');
+  ].concat(b.threat_intel?[['Threat intel matching',b.threat_intel.org_matching_scan_2.precision.toFixed(2)+' / '+b.threat_intel.org_matching_scan_2.recall.toFixed(2),'precision / recall over '+b.threat_intel.mentions_scan_2+' mentions; '+b.threat_intel.look_alike_companies_rejected+' look-alike companies rejected']]:[]).map(function(t){return '<div class="card bm"><div class="k">'+t[0]+'</div><div class="n">'+t[1]+'</div><div class="l">'+t[2]+'</div></div>'}).join('');
   var n=c.naive_version_matching,t=c.trace_reasoner;
   $('#bmcve').innerHTML='<div class="cmp"><span>Version matching</span><span class="b"><i style="width:0%;background:#3E5A52" data-w="'+n.precision*100+'"></i></span><span class="mono">'+n.precision.toFixed(2)+'</span></div><div class="cmp"><span>TRACE reasoner</span><span class="b"><i style="width:0%;background:linear-gradient(90deg,#10B981,#2EE6A6);box-shadow:0 0 10px rgba(46,230,166,.6)" data-w="'+t.precision*100+'"></i></span><span class="mono">'+t.precision.toFixed(2)+'</span></div><p class="note">Precision of CVEs reported as applying ('+c.candidates+' candidates). Recall '+n.recall.toFixed(2)+' → '+t.recall.toFixed(2)+'. Remaining false positive: '+esc(c.remaining_false_positives.join(', ')||'none')+' (depends on an internal setting not visible from outside).</p>';
   setTimeout(function(){$$('#bmcve i').forEach(function(i){i.style.width=i.getAttribute('data-w')+'%'})},80);
   var rows=[['Attribution precision / recall',a.precision.toFixed(2)+' / '+a.recall.toFixed(2)],['Prod Twins precision / recall',b.prod_twins.precision.toFixed(2)+' / '+b.prod_twins.recall.toFixed(2)],
     ['API recall',b.apis.recall.toFixed(2)],['Shadow API F1',b.apis.shadow_api.f1.toFixed(2)],['Technology product + version',pct(b.technology.product_and_version_accuracy)],
     ['Third parties precision / recall',b.third_parties.precision.toFixed(2)+' / '+b.third_parties.recall.toFixed(2)],['Subdomain takeover found',b.third_parties.takeover_detected?'Yes':'No'],
-    ['Environment errors',b.environment.errors.map(function(e){return short(e.host)+' ('+e.truth+' read as '+e.predicted+')'}).join('; ')||'None']];
+    ].concat(b.threat_intel?[['Threat-intel corroboration precision / recall',b.threat_intel.corroboration_scan_2.precision.toFixed(2)+' / '+b.threat_intel.corroboration_scan_2.recall.toFixed(2)],['New threat leads detected in scan 2',b.threat_intel.new_leads_detected_scan_2]]:[]).concat([
+    ['Environment errors',b.environment.errors.map(function(e){return short(e.host)+' ('+e.truth+' read as '+e.predicted+')'}).join('; ')||'None']]);
   $('#bmtable').innerHTML=rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="mono"><b>'+esc(r[1])+'</b></td></tr>'}).join('');
   $('#bmcaveat').textContent=b.caveat}
 

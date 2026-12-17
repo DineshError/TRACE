@@ -28,13 +28,18 @@ def _now():
 
 
 class LiveSource:
-    def __init__(self, timeout: float = 8.0, max_hosts: int = 150, pause: float | None = None):
+    def __init__(self, timeout: float = 8.0, max_hosts: int = 150, pause: float | None = None, max_requests: int | None = None):
         self.timeout = timeout
         self.max_hosts = max_hosts
         # Seconds between hosts. Production banking sites sit behind WAFs and rate
         # rules, so the default is slow (about 3 s, with random jitter so the
         # requests do not arrive in a fixed rhythm). TRACE_PAUSE overrides it.
         self.pause = pause if pause is not None else float(os.environ.get("TRACE_PAUSE", "3"))
+        # Pause between individual requests to the same host, and a hard cap on
+        # HTTP requests per scan, so one scan can never become a flood.
+        self.req_pause = float(os.environ.get("TRACE_REQUEST_PAUSE", "1"))
+        self.max_requests = max_requests or int(os.environ.get("TRACE_MAX_REQUESTS", "1000"))
+        self.requests_made = 0
 
     # ---------------------------------------------------------- passive
     def ct_search(self, query: str) -> list[dict]:
@@ -57,7 +62,9 @@ class LiveSource:
     def intel(self, scope: Scope, assets: list[dict], lookalikes: list[dict]):
         """Phase 4 threat-intel mentions from lawful, passive sources."""
         from .intel_live import gather
-        return gather(scope, assets, self.resolver())
+        # Stamp findings with this scan's observation time, so they are not
+        # mistaken for items from after the scan and dropped.
+        return gather(scope, assets, self.resolver(), now=getattr(self, "observed_at", None))
 
     def resolver(self):
         import dns.resolver
@@ -89,7 +96,8 @@ class LiveSource:
         import httpx
         import mmh3
 
-        obs = {"org": scope.organisation, "observed_at": _now(), "ct": [], "dns": {}, "rdap": {}, "asn": {},
+        self.observed_at = _now()
+        obs = {"org": scope.organisation, "observed_at": self.observed_at, "ct": [], "dns": {}, "rdap": {}, "asn": {},
                "http": {}, "js": {}, "banners": {}, "ports": {}, "archive": [], "probes": {}}
         resolve = self.resolver()
         for apex in scope.seed_domains:
@@ -113,10 +121,11 @@ class LiveSource:
         seen.update(h for h in scope.inventory)
         hosts = sorted(seen, key=lambda h: (h not in scope.inventory, not scope.in_apex(h), h))[: self.max_hosts]
         print(f"[trace] {len(hosts)} candidate hosts")
-        self._client = httpx.Client(timeout=self.timeout, follow_redirects=True, headers={"User-Agent": UA}, verify=True)
+        self._client = httpx.Client(timeout=self.timeout, follow_redirects=False, headers={"User-Agent": UA}, verify=True)
         self._resolve = resolve
         for host in hosts:
-            time.sleep(self.pause * random.uniform(0.6, 1.6))
+            contact = scope.ownership_verified and (scope.in_scope(host) or scope.public_fetch_outside_scope)
+            time.sleep((self.pause if contact else 0.3) * random.uniform(0.6, 1.6))
             got = self.fetch(host, scope)
             if not got.get("dns"):
                 continue
@@ -128,43 +137,66 @@ class LiveSource:
                 obs["probes"][host] = got["probes"]
         return obs
 
+    def _get(self, url: str, scope: Scope, hops: int = 3):
+        """GET with a pause, a per-scan request cap, and redirects followed only
+        while they stay inside the authorised domains (a redirect to a payment
+        gateway or other third party is recorded, never requested)."""
+        for _ in range(hops + 1):
+            if self.requests_made >= self.max_requests:
+                scope._log("http_get", url, False, f"request cap of {self.max_requests} reached")
+                raise RuntimeError("request cap reached")
+            time.sleep(self.req_pause * random.uniform(0.6, 1.6))
+            self.requests_made += 1
+            r = self._client.get(url)
+            if r.is_redirect and r.headers.get("location"):
+                nxt = urljoin(url, r.headers["location"])
+                h = urlparse(nxt).hostname or ""
+                if not scope.in_scope(h):
+                    scope._log("redirect", nxt, False, "redirect leaves the authorised domains: not followed")
+                    return r
+                url = nxt
+                continue
+            return r
+        return r
+
     def fetch(self, host: str, scope: Scope) -> dict:
         """DNS, home page, same-origin scripts and (in scope only) safe probes for one host."""
         import httpx
         import mmh3
 
         if not hasattr(self, "_client"):
-            self._client = httpx.Client(timeout=self.timeout, follow_redirects=True, headers={"User-Agent": UA}, verify=True)
+            self._client = httpx.Client(timeout=self.timeout, follow_redirects=False, headers={"User-Agent": UA}, verify=True)
             self._resolve = self.resolver()
         client = self._client
         out: dict = {"dns": self._resolve(host)}
         if not out["dns"]:
             return out
+        if not scope.allow_http("home_page", host):
+            return out  # passive only: DNS and certificate data, no request to the host
         r, base = None, None
         for scheme in ("https", "http"):
             try:
-                r = client.get(f"{scheme}://{host}/")
+                r = self._get(f"{scheme}://{host}/", scope)
                 base = f"{scheme}://{host}"
                 break
             except Exception:
                 continue
         if r is None:
             return out
-        scope._log("public_fetch", host, True, "single home-page request")
         html = r.text[:200_000]
         m = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
         title = m.group(1).strip() if m else ""
         scripts = re.findall(r'<script[^>]+src="([^"]+)"', html, re.I)
         fav = None
         try:
-            fr = client.get(f"{base}/favicon.ico")
+            fr = self._get(f"{base}/favicon.ico", scope)
             if fr.status_code == 200 and fr.content:
                 fav = mmh3.hash(base64.encodebytes(fr.content))
         except Exception:
             pass
         robots = ""
         try:
-            rr = client.get(f"{base}/robots.txt")
+            rr = self._get(f"{base}/robots.txt", scope)
             robots = rr.text[:2000] if rr.status_code == 200 else ""
         except Exception:
             pass
@@ -176,14 +208,14 @@ class LiveSource:
                 url = urljoin(f"{base}/", s)
                 if urlparse(url).hostname == host:
                     try:
-                        out["js"][url] = client.get(url).text[:500_000]
+                        out["js"][url] = self._get(url, scope).text[:500_000]
                     except Exception:
                         pass
         if scope.allow_active("safe_probes", host):
             out["probes"] = {}
             for p in SAFE_PROBES:
                 try:
-                    pr = client.get(f"{base}{p}")
+                    pr = self._get(f"{base}{p}", scope)
                     if pr.status_code < 400:
                         out["probes"][p] = {"status": pr.status_code, "body": pr.text[:20_000]}
                 except Exception:

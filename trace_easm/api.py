@@ -37,7 +37,8 @@ def lab_scan(step: int) -> dict:
 
 @asynccontextmanager
 async def lifespan(_app):
-    if not store.list_scans():
+    # The Acme Lab demo is always available, even when live scans already exist.
+    if not store.get_scan("lab_scan_1"):
         lab_scan(1)
     yield
 
@@ -80,6 +81,7 @@ class ScanRequest(BaseModel):
     domain: str | None = None
     public_test_site: str | None = None
     authorised_by: str | None = None
+    approve_hosts: list[str] = []
 
 
 @app.post("/api/scans")
@@ -95,9 +97,15 @@ def new_scan(req: ScanRequest):
             raise HTTPException(403, "Live scans are disabled on this server. Run TRACE locally with TRACE_ALLOW_LIVE=1 and your own scope file.")
         from .collectors.live import LiveSource
         if req.domain:
-            scope = Scope.quick(req.domain, req.public_test_site, req.authorised_by)
+            try:
+                scope = Scope.quick(req.domain, req.public_test_site, req.authorised_by, req.approve_hosts)
+            except ValueError as e:
+                raise HTTPException(400, str(e))
         else:
-            scope = Scope.load(req.scope_file or (ROOT / "scope.yaml"))
+            f = Path(req.scope_file or (ROOT / "scope.yaml")).resolve()
+            if f.suffix not in (".yaml", ".yml") or not (f.parent == ROOT or (ROOT / "scopes") in f.parents):
+                raise HTTPException(400, "scope_file must be a .yaml file in the repository root or scopes/")
+            scope = Scope.load(f)
         res = run(LiveSource(), scope, prev=store.previous_live(scope.seed_domains), scan_id=store.next_live_id(), mode="live")
         store.save_scan(res, label=f"Live scan of {', '.join(scope.seed_domains)}")
         return res["summary"]

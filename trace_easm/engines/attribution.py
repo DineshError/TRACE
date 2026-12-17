@@ -76,8 +76,12 @@ def build_features(obs: dict, scope, hosts: list[str]) -> tuple[np.ndarray, list
     for a in seed_apexes:
         seed_ns |= set(dns.get(a, {}).get("NS", [])) | set(rdap.get(a, {}).get("ns", []))
     texts = {h: text_of(http[h]) for h in set(hosts) | set(ref) if h in http}
-    vec = TfidfVectorizer(ngram_range=(1, 2), min_df=1).fit(list(texts.values()) or ["x"])
-    ref_mat = vec.transform([texts[h] for h in ref if h in texts]) if ref else None
+    # Passive scans fetch no pages, and some pages are blank: never let an empty
+    # vocabulary stop the scan (page similarity is then simply 0).
+    corpus = [t for t in texts.values() if re.search(r"\w\w", t or "")]
+    vec = TfidfVectorizer(ngram_range=(1, 2), min_df=1).fit(corpus or ["no page text collected"])
+    ref_docs = [texts[h] for h in ref if h in texts]
+    ref_mat = vec.transform(ref_docs) if ref_docs else None
 
     X, raw, evid = [], [], []
     for h in hosts:
@@ -172,6 +176,12 @@ def calibrate(p: np.ndarray, cal) -> np.ndarray:
     return np.interp(p, x, y)
 
 
+def _has_link(f: dict) -> bool:
+    """Any independent ownership signal beyond the name."""
+    return (f["cert_shared"] == 1 or f["analytics_match"] == 1 or f["favicon_match"] == 1 or f["org_asn"] == 1
+            or f["shared_asn"] == 1 or f["registrant_match"] == 1 or f["ns_match"] == 1 or f["page_similarity"] >= 0.5)
+
+
 def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> dict:
     X, raw, evid = build_features(obs, scope, hosts)
     lf_rows = [labelling_functions(raw[i], obs["http"].get(h)) for i, h in enumerate(hosts)]
@@ -202,6 +212,11 @@ def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> di
             f["page_similarity"] = round(float(rng.uniform(0, 0.25)), 3)
             f["name_similarity"] = round(float(rng.uniform(0, 0.35)), 3)
             neg.append([f[k] for k in FEATURES])
+        for _ in range(6):  # look-alike names with no ownership link: name similarity alone must not win
+            f = {k: 0.0 for k in FEATURES}
+            f["name_similarity"] = round(float(rng.uniform(0.5, 1.0)), 3)
+            f["ns_match"] = float(rng.choice([0, -1]))
+            neg.append([f[k] for k in FEATURES])
         Xt = np.vstack([X, np.array(neg)])
         yt = np.concatenate([y, np.zeros(len(neg), dtype=int)])
         wt = np.concatenate([sw, np.full(len(neg), 0.8)])
@@ -209,8 +224,31 @@ def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> di
         warnings.simplefilter("ignore")
         clf = LogisticRegression(C=1.0, max_iter=2000).fit(Xt, yt, sample_weight=wt)
     p_raw = clf.predict_proba(X)[:, 1]
+    # Ownership rule. A name under the organisation's own apex domains is in its
+    # DNS by definition. Outside them, a similar name alone is never enough: a
+    # phishing site or another company can pick any name. At least one real
+    # ownership link is required, otherwise the host stays an unverified candidate.
+    gate = []
+    for i, h in enumerate(hosts):
+        f = raw[i]
+        if f["apex_match"] == 1:
+            gate.append("own_domain")
+            p_raw[i] = max(p_raw[i], 0.95)
+        elif h in scope.inventory or not _has_link(f):
+            if h not in scope.inventory:
+                gate.append("name_only")
+                p_raw[i] = min(p_raw[i], 0.4)
+            else:
+                gate.append("inventory")
+        else:
+            gate.append("linked")
     cal = load_calibrator() if calibrated else None
     p_cal = calibrate(p_raw, cal)
+    for i, g in enumerate(gate):
+        if g == "own_domain":
+            p_cal[i] = max(p_cal[i], 0.95)
+        elif g == "name_only":
+            p_cal[i] = min(p_cal[i], 0.4)
     mean = X.mean(axis=0)
     shap = (X - mean) * clf.coef_[0]
     out = []
@@ -220,7 +258,9 @@ def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> di
         out.append({"host": h, "known": known, "p_raw": float(p_raw[i]), "confidence": 1.0 if known else float(p_cal[i]),
                     "weak_label": float(p_weak[i]), "features": raw[i],
                     "reasons": [(n, round(v, 3)) for n, v in contrib if v > 0.01][:5],
-                    "against": [(n, round(v, 3)) for n, v in contrib[::-1] if v < -0.01][:3],
+                    "against": ([("Only the name links it to the organisation (no shared certificate, network, registrant, DNS or page)", -1.0)]
+                                if gate[i] == "name_only" else []) + [(n, round(v, 3)) for n, v in contrib[::-1] if v < -0.01][:3],
+                    "ownership_rule": gate[i],
                     "labelling_votes": {k: int(v) for k, v in lf_rows[i].items() if v != 0},
                     "evidence": [x.to_dict() for x in evid[i]]})
     model = {"type": "LogisticRegression on weak labels",

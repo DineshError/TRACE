@@ -79,16 +79,18 @@ def typosquats(scope, limit: int = 150) -> list[str]:
     for level in range(4):
         for i in range(level, len(tiers), 4):
             for d in tiers[i]:
-                if d not in seeds and not scope.in_apex(d) and d not in out:
+                if d not in seeds and not scope.in_scope(d) and d not in out:
                     out.append(d)
     return out[:limit]
 
 
-def gather(scope, assets: list[dict], resolver, pause: float = 0.25) -> tuple[list[dict], list[dict]]:
+def gather(scope, assets: list[dict], resolver, pause: float | None = None, now: str | None = None) -> tuple[list[dict], list[dict]]:
     import httpx
 
+    if pause is None:
+        pause = float(os.environ.get("TRACE_DNS_PAUSE", "0.25"))
     mentions, coverage = [], []
-    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    now = now or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     seeds = scope.seed_domains
 
     # 1. typosquat sweep (DNS only)
@@ -113,13 +115,13 @@ def gather(scope, assets: list[dict], resolver, pause: float = 0.25) -> tuple[li
         coverage.append({"source": "Public GitHub code search", "status": "skipped: set GITHUB_TOKEN"})
     else:
         own_repo = os.environ.get("GITHUB_REPOSITORY", "")
-        found = 0
+        found, failed = 0, None
         try:
             for apex in seeds:
                 r = httpx.get("https://api.github.com/search/code", params={"q": f'"{apex}"', "per_page": 30},
                               headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github.text-match+json"}, timeout=30)
                 if r.status_code != 200:
-                    coverage.append({"source": "Public GitHub code search", "status": f"error: HTTP {r.status_code}"})
+                    failed = f"error: HTTP {r.status_code} (token may lack code-search access)"
                     break
                 for it in r.json().get("items", []):
                     repo = it.get("repository", {}).get("full_name", "")
@@ -137,7 +139,7 @@ def gather(scope, assets: list[dict], resolver, pause: float = 0.25) -> tuple[li
                                      "indicators": {"hosts": hosts}, "secret": secrets[0]})
                 time.sleep(7)  # code search allows about 10 requests a minute
             scope._log("intel_code_search", ",".join(seeds), True, "public GitHub code search")
-            coverage.append({"source": "Public GitHub code search", "status": f"ran: {found} files with secrets"})
+            coverage.append({"source": "Public GitHub code search", "status": failed or f"ran: {found} files with secrets"})
         except Exception as e:  # noqa: BLE001
             coverage.append({"source": "Public GitHub code search", "status": f"error: {type(e).__name__}"})
 
@@ -148,7 +150,11 @@ def gather(scope, assets: list[dict], resolver, pause: float = 0.25) -> tuple[li
     else:
         try:
             n = 0
-            targets = [(apex, "domain") for apex in seeds] + [(a["host"], "hostname") for a in assets[:15]]
+            # Only the public seed domains are looked up. Discovered (possibly shadow)
+            # host names are not sent to a third-party service unless allowed.
+            targets = [(apex, "domain") for apex in seeds]
+            if os.environ.get("TRACE_INTEL_SHARE_HOSTS") == "1":
+                targets += [(a["host"], "hostname") for a in assets[:15]]
             for t, typ in targets:
                 time.sleep(1.0)
                 r = httpx.get(f"https://otx.alienvault.com/api/v1/indicators/{typ}/{t}/general", headers={"X-OTX-API-KEY": key}, timeout=20)
@@ -180,7 +186,7 @@ def gather(scope, assets: list[dict], resolver, pause: float = 0.25) -> tuple[li
                     host = re.sub(r"^[a-z]+://", "", u.get("url", "")).split("/")[0].split(":")[0]
                     n += 1
                     mentions.append({"id": "urlhaus:" + str(u.get("id")), "kind": "ioc", "source": "abuse.ch URLhaus", "reliability": "B",
-                                     "first_seen": (u.get("date_added") or now).replace(" ", "T").replace(" UTC", "Z"),
+                                     "first_seen": min(now, (u.get("date_added") or now).replace(" UTC", "Z").replace(" ", "T")),
                                      "url": u.get("urlhaus_reference", ""), "text": f"Malware URL ({u.get('threat', 'unknown')}), status {u.get('url_status')}",
                                      "indicators": {"hosts": [host], "urls": [u.get("url", "")]}})
             coverage.append({"source": "abuse.ch URLhaus", "status": f"ran: {n} malware URLs"})

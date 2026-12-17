@@ -95,13 +95,31 @@ def brand_tokens(scope) -> list[str]:
 
 def imitates(domain: str, scope) -> bool:
     """True when a domain outside our scope looks built to pass as us."""
-    if scope.in_apex(domain):
+    if scope.in_scope(domain):
         return False
     body = _compact(domain.rsplit(".", 1)[0])
     for b in brand_tokens(scope):
         if b in body or _lev(body, b) <= max(1, len(b) // 6):
             return True
     return False
+
+
+LURES = {"login", "signin", "logon", "secure", "netbanking", "ebanking", "kyc", "verify", "verification", "update",
+         "rewards", "reward", "otp", "auth", "account", "accounts", "card", "cards", "offer", "offers", "refund", "support",
+         "helpdesk", "customercare", "bonus", "pay"}
+
+
+def phishing_like(domain: str, scope) -> bool:
+    """Brand imitation plus a lure word (aubank-kyc, demobank-login): the shape of a
+    phishing domain. A merely similar company name (acme-labs, demo-banks-ltd) is not."""
+    if not imitates(domain, scope):
+        return False
+    body = domain.lower().rsplit(".", 1)[0]
+    toks = set(re.split(r"[.\-0-9_]+", body))
+    if toks & LURES:
+        return True
+    comp = _compact(body)
+    return any(comp.startswith(b + w) or comp.endswith(w + b) or comp.startswith(w + b) for b in brand_tokens(scope) for w in LURES)
 
 
 def mask_email(e: str) -> str:
@@ -134,7 +152,7 @@ def resolve(m: dict, scope, owned: dict, owned_ips: dict, lookalike_hosts: set) 
     ind = m.get("indicators", {}) or {}
     doms = _domains(ind)
     feats = {}
-    ours_dom = [d for d in doms if scope.in_apex(d) or apex_of(d) in scope.seed_domains]
+    ours_dom = [d for d in doms if scope.in_scope(d) or apex_of(d) in scope.seed_domains]
     if ours_dom:
         feats["org_domain"] = 1
     if any(d in owned for d in doms):
@@ -171,7 +189,8 @@ def _group_key(m: dict) -> str:
     return "mention:" + m["id"]
 
 
-def analyse(mentions: list[dict], scope, assets: list[dict], lookalikes: list[dict], observed_at: str) -> dict:
+def analyse(mentions: list[dict], scope, assets: list[dict], lookalikes: list[dict], observed_at: str,
+            ct_candidates: list[str] = ()) -> dict:
     owned = {a["host"]: a for a in assets}
     owned_ips = {a["ip"]: a["host"] for a in assets if a.get("ip")}
     look_hosts = {l["host"] for l in lookalikes}
@@ -181,6 +200,15 @@ def analyse(mentions: list[dict], scope, assets: list[dict], lookalikes: list[di
         items.append({"id": "scan:" + l["host"], "kind": "phishing", "source": "TRACE certificate-transparency scan",
                       "reliability": "A", "first_seen": observed_at, "url": "", "text": l["why"],
                       "indicators": {"domains": [l["host"]]}})
+    # Certificates issued for phishing-shaped names are an early warning even when
+    # TRACE never visits the site (it is outside scope).
+    look_set = {l["host"] for l in lookalikes}
+    for h in sorted(set(ct_candidates)):
+        if h not in look_set and phishing_like(h, scope):
+            items.append({"id": "ct:" + h, "kind": "phishing", "source": "Certificate transparency (look-alike certificate)",
+                          "reliability": "C", "first_seen": observed_at, "url": f"https://crt.sh/?q={h}",
+                          "text": "A TLS certificate was issued for a name that imitates the brand with a lure word. TRACE did not visit it.",
+                          "indicators": {"domains": [h]}})
     resolved = []
     for m in items:
         r = resolve(m, scope, owned, owned_ips, look_hosts)
@@ -261,7 +289,7 @@ def _title(kind, shown, host, seeds=()):
         s = shown.get("secret", {}).get("kind", "Secret")
         return f"{s} for {nm(host) or 'an asset'} in public code"
     if kind == "ioc":
-        return f"{nm(host) or (shown.get('ips') or shown.get('domains') or ['indicator'])[0]} listed in a threat feed"
+        return f"{nm(host) or (shown.get('hosts') or shown.get('domains') or shown.get('ips') or ['indicator'])[0]} listed in a threat feed"
     if kind == "phishing":
         return f"Look-alike site {(shown.get('domains') or ['?'])[0]}"
     return "Underground mention of the brand"

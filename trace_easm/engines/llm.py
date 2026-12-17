@@ -45,8 +45,10 @@ def extract_preconditions(cve_id: str, product: str, text: str, model: str = "cl
             return None
         client = anthropic.AnthropicBedrock(aws_region=os.environ.get("TRACE_BEDROCK_REGION", "ap-south-1"))
     else:
+        # Direct calls leave the bank's cloud, which the bank asked to avoid.
+        # They stay off unless explicitly allowed (e.g. for the public lab).
         key = os.environ.get("ANTHROPIC_API_KEY")
-        if not key:
+        if not key or os.environ.get("TRACE_ALLOW_EXTERNAL_LLM") != "1":
             return None
         client = anthropic.Anthropic(api_key=key)
     msg = client.messages.create(model=os.environ.get("TRACE_LLM_MODEL", model), max_tokens=800,

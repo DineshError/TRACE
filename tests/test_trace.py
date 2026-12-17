@@ -188,7 +188,8 @@ def test_threat_intel_never_keeps_secrets():
     m = sanitise({"id": "x", "password": "hunter2", "secret": {"kind": "AWS", "masked": "AKIA••••", "value": "AKIAXXXX"}})
     assert "password" not in m and m["secret"] == {"kind": "AWS", "masked": "AKIA••••"}
     assert mask_email("j.mehta@acme-lab.example").startswith("j•")
-    s = find_secrets('aws = "AKIAABCDEFGHIJKLMNOP"\npassword: changeme')
+    fake_key = "AKIA" + "ABCDEFGHIJKLMNOP"   # built at runtime so no secret-shaped string sits in the repo
+    s = find_secrets(f'aws = "{fake_key}"\npassword: changeme')
     assert s == [{"kind": "AWS access key", "masked": "AKIA••••MNOP"}]
     r = run(LabSource(LAB / "scan_2.json"), Scope.load(LAB / "scope.yaml"))
     assert "mehta@" not in json.dumps(r["threat_intel"])
@@ -200,3 +201,119 @@ def test_typosquats_stay_outside_scope():
     t = typosquats(s)
     assert "aubank.com" in t and "aubank-kyc.in" in t
     assert not any(s.in_apex(d) for d in t)
+
+
+def test_passive_scan_sends_no_http_and_still_runs():
+    """No authorisation -> no page is ever fetched, and the pipeline still completes."""
+    s = Scope.quick("acme-lab.example")
+    r = run(LabSource(LAB / "scan_1.json"), s, scan_id="passive")
+    assert r["assets"] and not s.ownership_verified
+    assert not any(a["allowed"] for a in s.audit if a["action"].startswith("replay_home_page"))
+
+
+def test_http_never_leaves_authorised_domains():
+    s = Scope.quick("au.bank.in", authorised_by="HackerEarth email")
+    s.verify_ownership([])
+    assert s.allow_http("home_page", "www.au.bank.in")
+    assert not s.allow_http("home_page", "secure.payu.in")          # payment gateway
+    assert not s.allow_http("home_page", "aubank-kyc.in")           # look-alike site
+    assert not Scope.quick("au.bank.in").allow_http("home_page", "www.au.bank.in")  # no authorisation
+
+
+def test_redirects_off_scope_are_not_followed():
+    import httpx
+    from trace_easm.collectors.live import LiveSource
+    seen = []
+
+    def handler(req):
+        seen.append(str(req.url))
+        if req.url.host == "www.au.bank.in":
+            return httpx.Response(302, headers={"location": "https://secure.payu.in/pay"})
+        return httpx.Response(200, text="third party")
+    src = LiveSource(pause=0, max_requests=5)
+    src.req_pause = 0
+    src._client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False)
+    s = Scope.quick("au.bank.in", authorised_by="x")
+    r = src._get("https://www.au.bank.in/", s)
+    assert r.status_code == 302 and seen == ["https://www.au.bank.in/"]
+    for _ in range(4):
+        src._get("https://www.au.bank.in/", s)
+    with pytest.raises(RuntimeError):
+        src._get("https://www.au.bank.in/", s)                   # request cap
+
+
+def test_external_llm_off_by_default(monkeypatch):
+    """No AI call may leave the machine unless explicitly allowed. A recording
+    stand-in replaces the anthropic library, so the test is real whether or not
+    the library is installed, and nothing is ever sent."""
+    import sys
+    import types
+    from trace_easm.engines import llm
+    calls = []
+    fake = types.ModuleType("anthropic")
+    fake.Anthropic = lambda *a, **k: calls.append("direct") or (_ for _ in ()).throw(AssertionError("direct AI call"))
+    fake.AnthropicBedrock = lambda *a, **k: calls.append("bedrock") or (_ for _ in ()).throw(AssertionError("bedrock call"))
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy")
+    for k in ("TRACE_ALLOW_EXTERNAL_LLM", "TRACE_LLM_PROVIDER", "TRACE_LLM_MODEL"):
+        monkeypatch.delenv(k, raising=False)
+    assert llm.extract_preconditions("CVE-0", "x", "text") is None      # key set, but not allowed
+    monkeypatch.setenv("TRACE_LLM_PROVIDER", "bedrock")
+    assert llm.extract_preconditions("CVE-0", "x", "text") is None      # Bedrock without a model id
+    assert calls == []
+
+
+def test_saas_approvals_are_exact_and_reasoned():
+    with pytest.raises(ValueError):
+        Scope.quick("au.bank.in", approve_hosts=["aubank.zendesk.com"])                      # no written approval
+    for bad in ("*.zendesk.com", "zendesk.com", "https://aubank.zendesk.com/x"):
+        with pytest.raises(ValueError):
+            Scope.quick("au.bank.in", authorised_by="email", approve_hosts=[bad])
+    with pytest.raises(ValueError):
+        Scope.validate_approved([{"host": "aubank.zendesk.com", "reason": " "}])
+    s = Scope.quick("au.bank.in", authorised_by="HackerEarth email 2026-12-18", approve_hosts=["AUBank.Zendesk.com"])
+    s.verify_ownership([])
+    assert s.allow_http("home_page", "aubank.zendesk.com")                # the approved host
+    assert not s.allow_http("home_page", "otherbank.zendesk.com")         # another customer of the same vendor
+    assert not s.allow_http("home_page", "zendesk.com")
+    assert s.allow_active("safe_probes", "aubank.zendesk.com")
+    ok = [a for a in s.audit if a["target"] == "aubank.zendesk.com" and a["allowed"]]
+    assert "HackerEarth email 2026-12-18" in ok[0]["reason"]
+    assert "aubank.zendesk.com" in s.inventory
+    assert "aubank.zendesk.com" not in s.crown_jewels[0]["serves_via"]
+    # round trip through the saved scope file
+    import yaml, tempfile, os
+    f = tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False)
+    f.write(s.to_yaml()); f.close()
+    assert Scope.load(f.name).approved_hosts == s.approved_hosts
+    os.unlink(f.name)
+
+
+def test_redirect_to_approved_host_only():
+    import httpx
+    from trace_easm.collectors.live import LiveSource
+    seen = []
+
+    def handler(req):
+        seen.append(req.url.host)
+        if req.url.path == "/a":
+            return httpx.Response(302, headers={"location": "https://aubank.zendesk.com/hc"})
+        if req.url.path == "/b":
+            return httpx.Response(302, headers={"location": "https://otherbank.zendesk.com/hc"})
+        return httpx.Response(200, text="ok")
+    src = LiveSource(pause=0, max_requests=10)
+    src.req_pause = 0
+    src._client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False)
+    s = Scope.quick("au.bank.in", authorised_by="x", approve_hosts=["aubank.zendesk.com"])
+    assert src._get("https://www.au.bank.in/a", s).status_code == 200
+    assert src._get("https://www.au.bank.in/b", s).status_code == 302
+    assert "otherbank.zendesk.com" not in seen and "aubank.zendesk.com" in seen
+
+
+def test_approved_saas_is_not_a_lookalike():
+    from trace_easm.engines.threatintel import imitates
+    from trace_easm.collectors.intel_live import typosquats
+    s = Scope.quick("au.bank.in", authorised_by="x", approve_hosts=["aubank.zendesk.com"])
+    assert not imitates("aubank.zendesk.com", s)
+    assert imitates("aubank-kyc.in", s)
+    assert "aubank.zendesk.com" not in typosquats(s)

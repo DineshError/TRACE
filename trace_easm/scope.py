@@ -30,6 +30,8 @@ class Scope:
     crown_jewels: list[dict]
     business_tags: dict[str, str]
     authorisation: dict | None = None
+    public_fetch_outside_scope: bool = False
+    approved_hosts: list = field(default_factory=list)   # [{"host", "reason"}], exact host names only
     ownership_verified: bool = False
     audit: list[dict] = field(default_factory=list)
 
@@ -48,10 +50,13 @@ class Scope:
             crown_jewels=d.get("crown_jewels", []),
             business_tags={k.lower(): v for k, v in (d.get("business_tags") or {}).items()},
             authorisation=d.get("authorisation"),
+            public_fetch_outside_scope=bool(d.get("public_fetch_outside_scope", False)),
+            approved_hosts=cls.validate_approved(d.get("approved_third_party_hosts") or []),
         )
 
     @classmethod
-    def quick(cls, target: str, public_test_site: str | None = None, authorised_by: str | None = None) -> "Scope":
+    def quick(cls, target: str, public_test_site: str | None = None, authorised_by: str | None = None,
+              approve_hosts: list[str] | None = None) -> "Scope":
         """Build a scope from a single domain, so a new target needs no YAML.
 
         Without an authorisation reference the scan is passive only (certificate
@@ -68,12 +73,43 @@ class Scope:
         elif authorised_by:
             auth = {"type": "written_permission", "reference": authorised_by}
         kws = list(dict.fromkeys(a.split(".")[0] for a in apexes))
+        bank_hosts = list(hosts)
+        approved = []
+        if approve_hosts:
+            if not auth:
+                raise ValueError("Approving third-party hosts needs --authorised-by (the written approval that names them)")
+            approved = cls.validate_approved([{"host": h, "reason": auth["reference"]} for h in approve_hosts])
+            hosts = list(dict.fromkeys(hosts + [a["host"] for a in approved]))
         return cls(
             organisation=", ".join(apexes), seed_domains=apexes, keywords=kws,
             inventory=hosts, allow_apexes=apexes, active_enabled=auth is not None, proof_record=None,
-            crown_jewels=[{"id": "main_data", "name": f"{apexes[0]} application data", "serves_via": hosts, "leak_markers": []}],
-            business_tags={}, authorisation=auth,
+            crown_jewels=[{"id": "main_data", "name": f"{apexes[0]} application data", "serves_via": bank_hosts, "leak_markers": []}],
+            business_tags={}, authorisation=auth, approved_hosts=approved,
         )
+
+    @staticmethod
+    def validate_approved(items: list) -> list[dict]:
+        """Bank-branded SaaS hosts (e.g. aubank.vendor.com) the bank has approved
+        one by one. Exact host names only: no wildcards and never a whole vendor
+        domain, which would cover every other customer of that vendor."""
+        from .util import apex_of
+        out = []
+        for it in items:
+            host = (it.get("host") if isinstance(it, dict) else str(it)).lower().strip().rstrip(".")
+            reason = (it.get("reason") if isinstance(it, dict) else "") or ""
+            if "*" in host or "/" in host or ":" in host:
+                raise ValueError(f"approved host must be an exact host name, not a pattern: {host}")
+            if host == apex_of(host):
+                raise ValueError(f"approved host {host} is a whole domain; approve the bank's own host on it, e.g. aubank.{host}")
+            if not reason.strip():
+                raise ValueError(f"approved host {host} needs a reason (the approval reference)")
+            out.append({"host": host, "reason": reason.strip()})
+        return out
+
+    def in_scope(self, host: str) -> bool:
+        """Inside the authorised apex domains, or one exactly approved third-party host."""
+        host = host.lower().rstrip(".")
+        return self.in_apex(host) or any(host == a["host"] for a in self.approved_hosts)
 
     def to_yaml(self) -> str:
         d = {"organisation": self.organisation, "seed_domains": self.seed_domains, "keywords": self.keywords,
@@ -81,6 +117,8 @@ class Scope:
              "crown_jewels": self.crown_jewels, "business_tags": self.business_tags}
         if self.authorisation:
             d["authorisation"] = self.authorisation
+        if self.approved_hosts:
+            d["approved_third_party_hosts"] = self.approved_hosts
         return yaml.safe_dump(d, sort_keys=False)
 
     # ------------------------------------------------------------------
@@ -116,10 +154,25 @@ class Scope:
         if not self.ownership_verified:
             self._log(action, host, False, "ownership not verified")
             raise OutOfScope(f"ownership not verified: {host}")
-        if not self.in_apex(host):
-            self._log(action, host, False, "host outside allowed apex domains")
+        if not self.in_scope(host):
+            self._log(action, host, False, "host outside allowed apex domains and approved hosts")
             raise OutOfScope(f"outside scope: {host}")
         self._log(action, host, True, "in scope")
+
+    def allow_http(self, action: str, host: str) -> bool:
+        """Any HTTP request at all (even one home-page GET) needs verified
+        authorisation, and the host must be inside the authorised apex domains.
+        Without authorisation TRACE stays fully passive: certificate logs and DNS.
+        public_fetch_outside_scope exists only for the fictional lab replay."""
+        if not self.ownership_verified:
+            self._log(action, host, False, "no authorisation: passive only (CT and DNS)")
+            return False
+        if not (self.in_scope(host) or self.public_fetch_outside_scope):
+            self._log(action, host, False, "host outside authorised domains: never contacted")
+            return False
+        appr = next((a for a in self.approved_hosts if a["host"] == host.lower()), None)
+        self._log(action, host, True, f"approved third-party host ({appr['reason']})" if appr else "authorised, in scope")
+        return True
 
     def allow_active(self, action: str, host: str) -> bool:
         try:

@@ -30,6 +30,8 @@ def main():
     au = s.add_mutually_exclusive_group()
     au.add_argument("--public-test-site", metavar="URL", help="page where the owner invites scanning")
     au.add_argument("--authorised-by", metavar="REFERENCE", help="your written permission, e.g. an email or ticket id")
+    s.add_argument("--approve-host", action="append", metavar="HOST", default=[],
+                   help="a bank-branded SaaS host approved in writing (exact name, repeatable); needs --authorised-by")
     s.add_argument("--json", action="store_true", help="print the full result")
     v = sub.add_parser("serve")
     v.add_argument("--port", type=int, default=8000)
@@ -47,7 +49,10 @@ def main():
         store.save_scan(res, label=f"Acme Lab replay, scan {a.lab}")
     else:
         if a.domain:
-            scope = Scope.quick(a.domain, a.public_test_site, a.authorised_by)
+            try:
+                scope = Scope.quick(a.domain, a.public_test_site, a.authorised_by, a.approve_host)
+            except ValueError as e:
+                raise SystemExit(f"error: {e}")
             out = Path("scopes") / f"{scope.seed_domains[0]}.yaml"
             out.parent.mkdir(exist_ok=True)
             out.write_text(scope.to_yaml())

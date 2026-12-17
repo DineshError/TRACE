@@ -28,3 +28,10 @@ business_tags:
   api.your-domain.example: customer_data
   shop.your-domain.example: payments
   dev-payments.your-domain.example: payments
+
+# Bank-branded SaaS hosts the bank has approved in writing, one exact host each
+# (for example a support portal at aubank.<vendor>.com that shows the bank's logo).
+# Never a whole vendor domain or a wildcard: other customers of the vendor stay untouched.
+# approved_third_party_hosts:
+#   - host: aubank.example-saas.com
+#     reason: "HackerEarth email 2026-12-18, AU-branded support portal"

@@ -26,7 +26,11 @@ def main():
     if SITE.exists():
         shutil.rmtree(SITE)
     (SITE / "snapshot").mkdir(parents=True)
-    shutil.copy(ROOT / "trace_easm" / "web" / "index.html", SITE / "index.html")
+    # The static site has no API: tell the page so it reads the snapshot directly
+    # instead of trying /api first (which would log a 404 in the browser console).
+    page = (ROOT / "trace_easm" / "web" / "index.html").read_text(encoding="utf-8")
+    page = page.replace("<head>", '<head>\n<meta name="trace-static" content="1">', 1)
+    (SITE / "index.html").write_text(page, encoding="utf-8")
     r1 = run(LabSource(LAB / "scan_1.json"), Scope.load(LAB / "scope.yaml"), scan_id="lab_scan_1")
     r2 = run(LabSource(LAB / "scan_2.json"), Scope.load(LAB / "scope.yaml"), prev=r1, scan_id="lab_scan_2")
     scans = []

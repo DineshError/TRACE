@@ -88,7 +88,9 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         mentions, coverage = source.intel(scope, assets, lookalikes)
     else:
         mentions, coverage = [], []
-    ti = threatintel.analyse(mentions, scope, assets, lookalikes, obs["observed_at"])
+    owned_hosts = {a["host"] for a in assets}
+    ct_rejected = [a["host"] for a in att["hosts"] if a["host"] not in owned_hosts]
+    ti = threatintel.analyse(mentions, scope, assets, lookalikes, obs["observed_at"], ct_candidates=ct_rejected)
     ti["coverage"] = coverage
     ti_edges = threatintel.graph_edges(ti["leads"])
     lap("threat_intel")
