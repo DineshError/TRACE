@@ -317,3 +317,9 @@ def test_approved_saas_is_not_a_lookalike():
     assert not imitates("aubank.zendesk.com", s)
     assert imitates("aubank-kyc.in", s)
     assert "aubank.zendesk.com" not in typosquats(s)
+
+
+def test_certificate_keywords_are_specific():
+    assert Scope.quick("au.bank.in,aubank.in").keywords == ["aubank"]
+    assert Scope.quick("testphp.vulnweb.com").keywords == ["vulnweb"]
+    assert Scope.quick("ab.com").keywords == []                # too short: exact-domain search only

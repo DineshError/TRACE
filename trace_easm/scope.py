@@ -72,7 +72,21 @@ class Scope:
             auth = {"type": "public_test_site", "reference": public_test_site}
         elif authorised_by:
             auth = {"type": "written_permission", "reference": authorised_by}
-        kws = list(dict.fromkeys(a.split(".")[0] for a in apexes))
+        # Brand keyword for the certificate search: au.bank.in -> "aubank" (the
+        # label plus the sector word), acme-lab.example -> "acme-lab". Keywords
+        # shorter than 4 letters ("au") would match half the internet, so they
+        # are dropped; the exact-domain searches still run.
+        from .util import TWO_LEVEL
+        kws = []
+        for a in apexes:
+            parts = a.split(".")
+            suffix = ".".join(parts[-2:]) if ".".join(parts[-2:]) in TWO_LEVEL else parts[-1]
+            label = a[: -len(suffix) - 1]
+            sector = suffix.split(".")[0] if suffix in ("bank.in", "fin.in") else ""
+            kw = (label + sector) if len(label) < 4 and sector else label
+            if len(kw.replace("-", "")) >= 4:
+                kws.append(kw)
+        kws = list(dict.fromkeys(kws))
         bank_hosts = list(hosts)
         approved = []
         if approve_hosts:
