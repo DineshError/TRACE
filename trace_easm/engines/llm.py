@@ -30,14 +30,25 @@ SCHEMA_TYPES = {"version", "backport", "probe", "probe_json", "port", "js_sink",
 
 
 def extract_preconditions(cve_id: str, product: str, text: str, model: str = "claude-sonnet-5-5") -> list[dict] | None:
-    key = os.environ.get("ANTHROPIC_API_KEY")
-    if not key:
-        return None
+    """Only public CVE advisory text is ever sent, never scan results.
+
+    TRACE_LLM_PROVIDER=bedrock routes the call through Amazon Bedrock in the
+    bank's own AWS account (region TRACE_BEDROCK_REGION, default ap-south-1,
+    Mumbai), so nothing leaves the bank's cloud and nothing is retained for
+    training. Set TRACE_LLM_MODEL to the Bedrock model ID from the console."""
     try:
         import anthropic
     except ImportError:
         return None
-    client = anthropic.Anthropic(api_key=key)
+    if os.environ.get("TRACE_LLM_PROVIDER", "").lower() == "bedrock":
+        if not os.environ.get("TRACE_LLM_MODEL"):
+            return None
+        client = anthropic.AnthropicBedrock(aws_region=os.environ.get("TRACE_BEDROCK_REGION", "ap-south-1"))
+    else:
+        key = os.environ.get("ANTHROPIC_API_KEY")
+        if not key:
+            return None
+        client = anthropic.Anthropic(api_key=key)
     msg = client.messages.create(model=os.environ.get("TRACE_LLM_MODEL", model), max_tokens=800,
                                  messages=[{"role": "user", "content": PROMPT.format(cve_id=cve_id, product=product, text=text)}])
     raw = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")

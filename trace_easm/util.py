@@ -7,7 +7,7 @@ ENV_TOKENS = {"dev": "Development", "develop": "Development", "uat": "UAT", "sta
               "preprod": "UAT", "qa": "QA", "test": "Testing", "tst": "Testing", "sandbox": "Sandbox", "sbx": "Sandbox"}
 
 
-TWO_LEVEL = {"co.in", "net.in", "org.in", "gov.in", "ac.in", "co.uk", "org.uk", "ac.uk", "gov.uk",
+TWO_LEVEL = {"bank.in", "fin.in", "firm.in", "gen.in", "ind.in", "edu.in", "res.in", "co.in", "net.in", "org.in", "gov.in", "ac.in", "co.uk", "org.uk", "ac.uk", "gov.uk",
              "com.au", "net.au", "org.au", "co.nz", "co.jp", "com.sg", "com.br", "co.za"}
 
 

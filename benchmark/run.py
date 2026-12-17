@@ -162,6 +162,29 @@ def main():
     hit = len(got_hosts & set(exp["new_hosts"])) + len(got_tp & set(exp["new_third_parties"])) + len(got_ver & set(exp["version_changes"]))
     monm = {"expected_changes": want, "detected": hit, "recall": round(hit / want, 3), "all_changes_reported": [c["detail"] for c in ch]}
 
+    tit = json.loads((LAB / "intel_truth.json").read_text())
+    def ti_eval(res, visible):
+        leads = res["threat_intel"]["leads"]
+        pred_ours = {m for l in leads if l["p_org"] >= 0.5 for m in l["mentions"] if not m.startswith("scan:")}
+        true_ours = {m for m, v in tit["ours"].items() if v and m in visible}
+        pr = prf(len(pred_ours & true_ours), len(pred_ours - true_ours), len(true_ours - pred_ours))
+        corr = {m for l in leads if l["status"] == "Corroborated" for m in l["mentions"] if not m.startswith("scan:")}
+        want = set(tit["corroborated"]) & visible
+        return pr, prf(len(corr & want), len(corr - want), len(want - corr)), leads
+    feed = json.loads((LAB / "intel_feed.json").read_text())["mentions"]
+    vis1 = {m["id"] for m in feed if m["first_seen"] <= r1["observed_at"]}
+    vis2 = {m["id"] for m in feed if m["first_seen"] <= r2["observed_at"]}
+    t1, c1, leads1 = ti_eval(r1, vis1)
+    t2, c2, _ = ti_eval(r2, vis2)
+    new_leads = {c["detail"] for c in r2["changes"] if c["type"] == "new_threat_lead"}
+    tim = {"mentions_scan_1": len(vis1), "mentions_scan_2": len(vis2),
+           "org_matching_scan_1": t1, "org_matching_scan_2": t2, "corroboration_scan_1": c1, "corroboration_scan_2": c2,
+           "look_alike_companies_rejected": f"{sum(1 for m, v in tit['ours'].items() if not v and m in vis2 and m not in {x for l in r2['threat_intel']['leads'] if l['p_org'] >= 0.5 for x in l['mentions']})} of {sum(1 for v in tit['ours'].values() if not v)}",
+           "new_leads_detected_scan_2": f"{len(new_leads)} of {len(tit['new_in_scan_2'])}",
+           "status_counts_scan_2": r2["threat_intel"]["counts"],
+           "missed": sorted({m for m, v in tit["ours"].items() if v and m in vis2} - {m for l in r2["threat_intel"]["leads"] if l["p_org"] >= 0.5 for m in l["mentions"]}),
+           "note": "Missed items stay visible as 'Needs review' rather than being dropped."}
+
     plan = r1["plan"]
     riskm = {"crown_jewel_risk_modelled": r1["jewels"][0]["risk"], "attack_paths": r1["summary"]["attack_paths"],
              "plan": [{"effort": s["cumulative_effort"], "risk_removed": s["removed_share"], "fix": s["title"]} for s in plan["steps"]],
@@ -172,7 +195,7 @@ def main():
     results = {"dataset": "Acme Lab (fictional organisation, reserved .example domain), 2 recorded scans",
                "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                "discovery": disc, "attribution": attr, "calibration": calib, "environment": envm, "prod_twins": twins,
-               "apis": apim, "technology": techm, "cve": cvem, "third_parties": thirdm, "monitoring": monm,
+               "apis": apim, "technology": techm, "cve": cvem, "third_parties": thirdm, "threat_intel": tim, "monitoring": monm,
                "risk": riskm, "performance": perf,
                "caveat": "Small lab built by the team. Shows the method end to end; not an accuracy claim for the open internet."}
     (OUT / "results.json").write_text(json.dumps(results, indent=2))
@@ -190,6 +213,8 @@ def main():
           f"| CVE mapping | Precision naive -> TRACE | {nai['precision']:.2f} -> {eng['precision']:.2f} (recall {eng['recall']:.2f}) |",
           f"| CVE mapping | False positives removed | {cvem['false_positive_reduction']:.0%} ({nai['fp']} -> {eng['fp']}) |",
           f"| Third parties | Precision / recall | {thirdm['precision']:.2f} / {thirdm['recall']:.2f}; takeover found: {thirdm['takeover_detected']} |",
+          f"| Threat intel | Org-matching precision / recall | {t2['precision']:.2f} / {t2['recall']:.2f} over {tim['mentions_scan_2']} mentions; look-alike companies rejected {tim['look_alike_companies_rejected']} |",
+          f"| Threat intel | Corroboration precision / recall | {c2['precision']:.2f} / {c2['recall']:.2f}; new leads in scan 2: {tim['new_leads_detected_scan_2']} |",
           f"| Monitoring | Planted changes detected | {monm['detected']}/{monm['expected_changes']} |",
           f"| Performance | Full pipeline, median | {perf['pipeline_seconds_median']} s for {perf['hosts_processed']} hosts |"]
     (OUT / "RESULTS.md").write_text("\n".join(md) + "\n")

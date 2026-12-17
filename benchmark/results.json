@@ -1,6 +1,6 @@
 {
   "dataset": "Acme Lab (fictional organisation, reserved .example domain), 2 recorded scans",
-  "generated_at": "2026-12-16T09:30:57Z",
+  "generated_at": "2026-12-17T10:24:52Z",
   "discovery": {
     "owned_hosts_in_truth": 21,
     "found": 21,
@@ -181,82 +181,144 @@
     "fn": 0,
     "takeover_detected": true
   },
+  "threat_intel": {
+    "mentions_scan_1": 11,
+    "mentions_scan_2": 13,
+    "org_matching_scan_1": {
+      "precision": 1.0,
+      "recall": 0.857,
+      "f1": 0.923,
+      "tp": 6,
+      "fp": 0,
+      "fn": 1
+    },
+    "org_matching_scan_2": {
+      "precision": 1.0,
+      "recall": 0.889,
+      "f1": 0.941,
+      "tp": 8,
+      "fp": 0,
+      "fn": 1
+    },
+    "corroboration_scan_1": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 5,
+      "fp": 0,
+      "fn": 0
+    },
+    "corroboration_scan_2": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "tp": 5,
+      "fp": 0,
+      "fn": 0
+    },
+    "look_alike_companies_rejected": "4 of 4",
+    "new_leads_detected_scan_2": "2 of 2",
+    "status_counts_scan_2": {
+      "Corroborated": 4,
+      "Lead": 3,
+      "Needs review": 1,
+      "Not ours": 4
+    },
+    "missed": [
+      "m09"
+    ],
+    "note": "Missed items stay visible as 'Needs review' rather than being dropped."
+  },
   "monitoring": {
     "expected_changes": 3,
     "detected": 3,
     "recall": 1.0,
     "all_changes_reported": [
       "New shadow asset uat2.acme-lab.example: attributed at 99%, classified UAT",
+      "New threat-intel lead: Credential for s\u2022\u2022\u2022\u2022@acme-lab.example (used on qa-auth)",
       "nginx on uat-portal.acme-lab.example: 1.14.0 -> 1.18.0 (CVEs re-checked)",
       "New third party: ChatBubble",
+      "New threat-intel lead: Look-alike site acme-lab-kyc.example",
       "CVE-2021-23017 no longer applies on uat-portal.acme-lab.example"
     ]
   },
   "risk": {
-    "crown_jewel_risk_modelled": 0.8332,
-    "attack_paths": 12,
+    "crown_jewel_risk_modelled": 0.8971,
+    "attack_paths": 14,
     "plan": [
       {
         "effort": 1,
-        "risk_removed": 0.1623,
+        "risk_removed": 0.093,
         "fix": "Upgrade Apache HTTP Server to 2.4.51 or later on uat-api"
       },
       {
         "effort": 2,
-        "risk_removed": 0.2837,
-        "fix": "Turn off debug mode on dev-payments"
+        "risk_removed": 0.1695,
+        "fix": "Reset the leaked account and enforce MFA on portal"
       },
       {
         "effort": 3,
-        "risk_removed": 0.4097,
-        "fix": "Require auth and disable introspection on uat-api GraphQL"
+        "risk_removed": 0.2646,
+        "fix": "Turn off debug mode on dev-payments"
       },
       {
         "effort": 4,
-        "risk_removed": 0.5138,
-        "fix": "Pin PayGate scripts with integrity hashes (SRI)"
+        "risk_removed": 0.3635,
+        "fix": "Require auth and disable introspection on uat-api GraphQL"
       },
       {
         "effort": 5,
-        "risk_removed": 0.6302,
-        "fix": "Remove the dangling promo CNAME"
+        "risk_removed": 0.4518,
+        "fix": "Revoke and rotate the leaked key for dev-payments"
       },
       {
         "effort": 6,
-        "risk_removed": 0.7066,
-        "fix": "Pin polyfill-cdn scripts with integrity hashes (SRI)"
+        "risk_removed": 0.5484,
+        "fix": "Pin PayGate scripts with integrity hashes (SRI)"
       },
       {
         "effort": 7,
-        "risk_removed": 0.7695,
-        "fix": "Pin SupportDesk scripts with integrity hashes (SRI)"
+        "risk_removed": 0.6566,
+        "fix": "Remove the dangling promo CNAME"
       },
       {
         "effort": 8,
-        "risk_removed": 0.8356,
-        "fix": "Upgrade nginx to 1.20.1 or a patched distribution build on uat-portal"
+        "risk_removed": 0.7275,
+        "fix": "Pin polyfill-cdn scripts with integrity hashes (SRI)"
+      },
+      {
+        "effort": 9,
+        "risk_removed": 0.7859,
+        "fix": "Pin SupportDesk scripts with integrity hashes (SRI)"
       },
       {
         "effort": 10,
-        "risk_removed": 0.9741,
+        "risk_removed": 0.8473,
+        "fix": "Upgrade nginx to 1.20.1 or a patched distribution build on uat-portal"
+      },
+      {
+        "effort": 12,
+        "risk_removed": 0.9759,
         "fix": "Upgrade Werkzeug to 2.2.3 or later on dev-payments"
       }
     ],
     "note": "Modelled, illustrative probabilities used to rank fixes, not a forecast."
   },
   "performance": {
-    "pipeline_seconds_median": 0.077,
+    "pipeline_seconds_median": 0.089,
     "runs": 5,
     "stage_seconds": {
-      "collect": 0.002,
-      "attribution": 0.019,
-      "prediction": 0.023,
-      "environment": 0.023,
+      "collect": 0.001,
+      "attribution": 0.025,
+      "prediction": 0.029,
+      "environment": 0.031,
       "technology": 0.001,
-      "apis": 0.0,
+      "apis": 0.001,
       "cve": 0.002,
-      "third_parties": 0.0,
-      "risk": 0.003
+      "third_parties": 0.001,
+      "risk_scoring": 0.001,
+      "threat_intel": 0.001,
+      "risk": 0.005
     },
     "hosts_processed": 31
   },

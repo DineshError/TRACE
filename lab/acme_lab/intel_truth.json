@@ -1,0 +1,7 @@
+{
+  "note": "Answer key for the threat-intel lab. 'ours' = the mention concerns Acme Lab. 'corroborated' = mention ids whose lead should be confirmed by two independent sources or by a reliable source plus TRACE's own scan.",
+  "ours": {"m01": true, "m02": true, "m03": false, "m04": true, "m05": false, "m06": true, "m07": true, "m08": true,
+           "m09": true, "m10": false, "m11": false, "m12": true, "m13": true},
+  "corroborated": ["m01", "m02", "m04", "m06", "m08"],
+  "new_in_scan_2": ["m12", "m13"]
+}

@@ -16,5 +16,7 @@ Small lab built by the team. Shows the method end to end; not an accuracy claim 
 | CVE mapping | Precision naive -> TRACE | 0.29 -> 0.83 (recall 1.00) |
 | CVE mapping | False positives removed | 92% (12 -> 1) |
 | Third parties | Precision / recall | 1.00 / 1.00; takeover found: True |
+| Threat intel | Org-matching precision / recall | 1.00 / 0.89 over 13 mentions; look-alike companies rejected 4 of 4 |
+| Threat intel | Corroboration precision / recall | 1.00 / 1.00; new leads in scan 2: 2 of 2 |
 | Monitoring | Planted changes detected | 3/3 |
-| Performance | Full pipeline, median | 0.077 s for 31 hosts |
+| Performance | Full pipeline, median | 0.089 s for 31 hosts |

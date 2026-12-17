@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from .engines import apis as api_engine
-from .engines import attribution, cve, discovery, environment, risk, tech, thirdparty
+from .engines import attribution, cve, discovery, environment, risk, tech, thirdparty, threatintel
 from .engines.diff import diff
 from .util import apex_of
 
@@ -83,9 +83,22 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
     lap("third_parties")
     exps = risk.exposures(assets, apis, third, obs, techs)
     scored = risk.score(exps, cves, assets, scope, obs)
+    lap("risk_scoring")
+    if hasattr(source, "intel"):
+        mentions, coverage = source.intel(scope, assets, lookalikes)
+    else:
+        mentions, coverage = [], []
+    ti = threatintel.analyse(mentions, scope, assets, lookalikes, obs["observed_at"])
+    ti["coverage"] = coverage
+    ti_edges = threatintel.graph_edges(ti["leads"])
+    lap("threat_intel")
     G = risk.attack_graph(scored, assets, third, scope, obs)
+    for e in ti_edges:
+        G.add_edge(e["src"], e["dst"], key=e["key"], q=e["q"], kind=e["kind"], title=e["title"], status="observed")
     top = risk.paths(G, limit=25)
     fixes = risk.candidate_fixes(G, scored, assets, third, scope.seed_domains)
+    fixes += [{"id": "ti:" + e["key"], "title": e["fix_title"], "effort": 1, "edges": [[e["src"], e["dst"], e["key"]]]}
+              for e in ti_edges]
     plan = risk.optimise(G, fixes)
     jr = risk.jewel_risk(risk.paths(G, limit=0))
     lap("risk")
@@ -97,7 +110,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "lookalikes": lookalikes, "predictor": pred, "attribution_model": att["model"],
         "technologies": techs, "apis": apis, "cves": cves, "naive_cve_matches": naive,
         "third_parties": third["vendors"], "vendor_links": third["links"], "takeovers": third["takeovers"],
-        "exposures": exps, "findings": scored,
+        "exposures": exps, "findings": scored, "threat_intel": ti,
         "attack_graph": {"nodes": [{"id": n, **d} for n, d in G.nodes(data=True)],
                          "edges": [{"src": u, "dst": v, "key": k, **d} for u, v, k, d in G.edges(keys=True, data=True)]},
         "paths": top, "all_paths": risk.paths(G, limit=0), "fixes": fixes, "plan": plan,
@@ -112,7 +125,9 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "third_parties": len(third["vendors"]), "technologies": len(techs),
         "cve_candidates": len(cves), "cve_flagged": sum(1 for c in cves if c["verdict"] in ("Applicable", "Likely")),
         "cve_ruled_out": sum(1 for c in cves if c["verdict"] == "Not applicable"),
-        "naive_matches": len(naive), "lookalikes": len(lookalikes), "attack_paths": len(risk.paths(G, limit=0)),
+        "naive_matches": len(naive), "lookalikes": len(lookalikes),
+        "intel_leads": sum(1 for l in ti["leads"] if l["status"] in ("Corroborated", "Lead")),
+        "intel_corroborated": ti["counts"]["Corroborated"], "attack_paths": len(risk.paths(G, limit=0)),
         "jewel_risk": round(max(jr.values()) if jr else 0.0, 4), "changes": len(result["changes"]),
         "duration_s": round(sum(timings.values()), 2),
     }

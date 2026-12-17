@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import base64
 import re
+import os
+import random
 import time
 from urllib.parse import urljoin, urlparse
 
@@ -26,10 +28,13 @@ def _now():
 
 
 class LiveSource:
-    def __init__(self, timeout: float = 8.0, max_hosts: int = 150, pause: float = 0.4):
+    def __init__(self, timeout: float = 8.0, max_hosts: int = 150, pause: float | None = None):
         self.timeout = timeout
         self.max_hosts = max_hosts
-        self.pause = pause  # seconds between hosts, to stay gentle with targets
+        # Seconds between hosts. Production banking sites sit behind WAFs and rate
+        # rules, so the default is slow (about 3 s, with random jitter so the
+        # requests do not arrive in a fixed rhythm). TRACE_PAUSE overrides it.
+        self.pause = pause if pause is not None else float(os.environ.get("TRACE_PAUSE", "3"))
 
     # ---------------------------------------------------------- passive
     def ct_search(self, query: str) -> list[dict]:
@@ -48,6 +53,11 @@ class LiveSource:
             out.append({"id": f"crt-{row.get('id')}", "sans": sans, "issuer": row.get("issuer_name", ""),
                         "not_before": row.get("not_before", "")})
         return out
+
+    def intel(self, scope: Scope, assets: list[dict], lookalikes: list[dict]):
+        """Phase 4 threat-intel mentions from lawful, passive sources."""
+        from .intel_live import gather
+        return gather(scope, assets, self.resolver())
 
     def resolver(self):
         import dns.resolver
@@ -106,7 +116,7 @@ class LiveSource:
         self._client = httpx.Client(timeout=self.timeout, follow_redirects=True, headers={"User-Agent": UA}, verify=True)
         self._resolve = resolve
         for host in hosts:
-            time.sleep(self.pause)
+            time.sleep(self.pause * random.uniform(0.6, 1.6))
             got = self.fetch(host, scope)
             if not got.get("dns"):
                 continue

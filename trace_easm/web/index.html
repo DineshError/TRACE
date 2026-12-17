@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRACE Console</title>
-<meta name="claude:search" content="TRACE security console: a dark, live external attack surface and supply chain dashboard. Shows a risk gauge, discovered and shadow assets, API inventory, CVE verdicts from precondition checks, third-party vendors, an animated attack graph with blast-radius simulation, a remediation optimiser and benchmark results for a fictional lab organisation. Resembles a SOC or EASM console.">
+<meta name="claude:search" content="TRACE security console: a dark, live external attack surface and supply chain dashboard. Shows a risk gauge, discovered and shadow assets, API inventory, CVE verdicts from precondition checks, third-party vendors, an animated attack graph with blast-radius simulation, threat-intelligence leads with corroboration, a remediation optimiser and benchmark results for a fictional lab organisation. Resembles a SOC or EASM console.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
 <style>
@@ -75,6 +75,7 @@ h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button,select{font:inher
     <button role="tab" data-view="apis" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 4l-4 16"/></svg><span class="lbl">APIs</span><span class="cnt" id="n-apis"></span></button>
     <button role="tab" data-view="findings" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/></svg><span class="lbl">Vulnerabilities</span><span class="cnt" id="n-cves"></span></button>
     <button role="tab" data-view="vendors" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span class="lbl">Third parties</span><span class="cnt" id="n-vendors"></span></button>
+    <button role="tab" data-view="intel" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl">Threat intel</span><span class="cnt" id="n-intel"></span></button>
     <button role="tab" data-view="graph" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7 7.5 10.5 16M17 7.5 13.5 16M7.5 6h9"/></svg><span class="lbl">Attack graph</span></button>
     <button role="tab" data-view="remediation" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="lbl">Remediation</span></button>
     <button role="tab" data-view="benchmark" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lbl">Benchmark</span></button>
@@ -256,6 +257,28 @@ details.cve[open] summary{border-bottom:1px solid var(--line)}
 <section id="vendors" class="view" hidden>
 <div class="vh"><p>Vendors found from CNAME records, mail and SPF records, nameservers and the scripts each page loads. Risk reflects criticality and how many assets depend on the vendor.</p></div>
 <div class="card tw" style="padding:6px 10px"><table><thead><tr><th>Vendor</th><th>Category</th><th>Connects via</th><th>Assets</th><th>Risk</th><th></th></tr></thead><tbody id="vtbody"></tbody></table></div>
+</section>
+
+<section id="intel" class="view" hidden>
+<style>
+.tisum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}@media(max-width:900px){.tisum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tisum .n{font-family:var(--mono);font-size:26px;font-weight:700}.tisum .k{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}.tisum .l{color:var(--dim);font-size:12px}
+.tigrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}@media(max-width:1100px){.tigrid{grid-template-columns:1fr}}
+.lead{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-left:3px solid var(--lc,var(--line2));border-radius:12px;padding:13px 16px;margin-bottom:10px;cursor:pointer;transition:border-color .15s}
+.lead:hover{border-color:rgba(46,230,166,.45)}
+.lead .t{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
+.lead .ttl{font-weight:600}.lead .meta{color:var(--dim);font-size:12.5px;margin-top:5px;font-family:var(--mono)}
+.lead .sum{color:var(--muted);font-size:13px;margin-top:4px}
+.cbar{display:inline-block;width:64px;height:6px;border-radius:4px;background:#123028;vertical-align:middle;overflow:hidden;margin-left:6px}.cbar i{display:block;height:100%;background:linear-gradient(90deg,#10B981,var(--cyan))}
+.cov li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}.cov li:first-child{border-top:0}
+.cov ul{list-style:none;margin:0;padding:0}.cov .st{color:var(--dim);text-align:right}.cov .st.ok{color:var(--green)}
+details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
+</style>
+<div class="vh"><p>Leaked credentials, secrets in public code, threat-feed indicators and look-alike sites, matched to the organisation from lawful sources. Single-source items stay leads until a second source or TRACE's own scan corroborates them. Passwords and secret values are never stored.</p>
+  <div class="filters" id="tifilters"><button data-f="active" aria-pressed="true">Leads</button><button data-f="all" aria-pressed="false">All mentions</button></div></div>
+<div class="tisum" id="tisum"></div>
+<div class="tigrid"><div id="tilist"></div>
+  <div class="card cov"><h3>Source coverage</h3><ul id="ticov"></ul><p class="note" style="margin:10px 0 0">A skipped source means no data, not no threat.</p></div></div>
 </section>
 
 <section id="graph" class="view" hidden>
@@ -468,12 +491,14 @@ function assetDrawer(h){var a=asset(h);if(!a)return;var feats='';
 function jewelName(id){var j=(R.jewels||[]).filter(function(x){return x.id===id})[0];return j?j.name.toLowerCase():id}
 function pathName(p){var out=[];p.edges.forEach(function(e){var k=e[2];
     if(e[0]==='internet'&&k.indexOf('compromise@')===0)out.push(k.slice(11)+' compromised');
+    else if(e[0]==='internet'&&k.indexOf('ti:')===0){var l=tiLead(k);out.push((l?l.kind_label.toLowerCase():'leaked secret')+' used on '+short(e[1]))}
     else if(e[0]==='internet'){var f=R.findings.filter(function(x){return x.key===k})[0];out.push((f?f.title:k)+' on '+short(e[1]))}
     else if(k.indexOf('script@')===0)out.push('script runs on '+short(e[1]));
     else if(k.indexOf('cdn@')===0)out.push('CDN serves '+short(e[1]));
     else if(k.indexOf('cookie@')===0)out.push('cookies reach '+short(e[1]));
     else if(e[1].indexOf('jewel:')===0)out.push((k.indexOf('serves@')===0?'tagged dependency':k.indexOf('leak@')===0?'leaked connection detail':'shared backend')+' to '+jewelName(e[1]))});return out}
-function attack(p){var e=p.edges[0][2];if(e.indexOf('compromise@')===0)return 'T1195 · Supply Chain Compromise';if(e.indexOf('takeover@')===0)return 'T1584 · Compromise Infrastructure';return 'T1190 · Exploit Public-Facing Application'}
+function tiLead(id){return ((R.threat_intel||{}).leads||[]).filter(function(l){return l.id===id})[0]}
+function attack(p){var e=p.edges[0][2];if(e.indexOf('ti:')===0){var l=tiLead(e);return l&&l.kind==='credential'?'T1078 · Valid Accounts':'T1552 · Unsecured Credentials'}if(e.indexOf('compromise@')===0)return 'T1195 · Supply Chain Compromise';if(e.indexOf('takeover@')===0)return 'T1584 · Compromise Infrastructure';return 'T1190 · Exploit Public-Facing Application'}
 function drawGauge(v){var cx=120,cy=122,r=92,L=Math.PI*r;var col=v>=.66?'#FB5A72':v>=.33?'#FBBF24':'#34D399';
   var ticks='';for(var i=0;i<=10;i++){var a=Math.PI*(1-i/10),x1=cx+Math.cos(a)*(r+12),y1=cy-Math.sin(a)*(r+12),x2=cx+Math.cos(a)*(r+18),y2=cy-Math.sin(a)*(r+18);ticks+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#1D4238" stroke-width="1.5"/>'}
   $('#gauge').innerHTML='<defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#34D399"/><stop offset=".5" stop-color="#FBBF24"/><stop offset="1" stop-color="#FB5A72"/></linearGradient><filter id="gglow"><feGaussianBlur stdDeviation="3"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>'+ticks+
@@ -485,7 +510,7 @@ function drawGauge(v){var cx=120,cy=122,r=92,L=Math.PI*r;var col=v>=.66?'#FB5A72
   $('#gaugenote').textContent=R.summary.attack_paths+' attack paths reach the '+((R.jewels[0]||{}).name||'crown jewel').toLowerCase()+'.'}
 function renderOverview(){var s=R.summary;drawGauge(s.jewel_risk);
   $('#heroorg').textContent=R.organisation+' ('+R.seed_domains.join(', ')+')';$('#herolive').textContent=API?'live':'saved snapshot';
-  $('#hstats').innerHTML=[['<span class="dot" style="width:7px;height:7px"></span>Hosts monitored',s.assets],['Attack paths',s.attack_paths],['Vendors mapped',s.third_parties],['Scan time',s.duration_s+' s']].map(function(h){return '<span class="hs">'+h[0]+' <b>'+h[1]+'</b></span>'}).join('');
+  $('#hstats').innerHTML=[['<span class="dot" style="width:7px;height:7px"></span>Hosts monitored',s.assets],['Attack paths',s.attack_paths],['Vendors mapped',s.third_parties],['Threat leads',s.intel_leads!=null?s.intel_leads:'–'],['Scan time',s.duration_s+' s']].map(function(h){return '<span class="hs">'+h[0]+' <b>'+h[1]+'</b></span>'}).join('');
   var K=[['Assets',s.assets,s.predicted_hosts+' found by prediction','var(--cyan)'],['Shadow assets',s.shadow_assets,'not in the inventory','var(--violet)'],
     ['Non-production',s.non_production,'reachable from the internet','var(--orange)'],['APIs',s.apis,s.shadow_apis+' shadow','var(--cyan)'],
     ['Third parties',s.third_parties,(R.takeovers.length||0)+' takeover path'+(R.takeovers.length===1?'':'s'),'var(--amber)'],
@@ -524,6 +549,7 @@ function termLines(){var L=[],t=0,obs=R.observed_at.slice(11,19)||'00:00:00';
   L.push([ts(),'wa','cve  '+R.summary.naive_matches+' version matches → '+R.summary.cve_flagged+' apply · '+R.summary.cve_ruled_out+' ruled out by evidence']);
   R.cves.filter(function(c){return c.verdict==='Applicable'}).slice(0,3).forEach(function(c){L.push([ts(),'er','  ✕ '+c.cve+' applicable on '+short(c.host)+(c.kev?' [KEV]':'')])});
   L.push([ts(),'','third-party  '+R.third_parties.length+' vendors'+(R.takeovers.length?' · takeover: '+R.takeovers.map(function(t){return short(t.host)}).join(', '):'')]);
+  if(R.threat_intel){var tc=R.threat_intel.counts;L.push([ts(),tc.Corroborated?'wa':'','threat-intel '+R.threat_intel.mentions_in+' mentions · '+tc.Corroborated+' corroborated · '+tc.Lead+' leads · '+tc['Not ours']+' not ours'])}
   L.push([ts(),'er','risk  '+R.summary.attack_paths+' attack paths · modelled jewel risk '+pct(R.summary.jewel_risk)]);
   if(R.plan.steps.length){var s3=R.plan.steps[Math.min(4,R.plan.steps.length-1)];L.push([ts(),'ok','optimiser  '+Math.min(5,R.plan.steps.length)+' fixes, effort '+s3.cumulative_effort+' → '+pct(s3.removed_share)+' risk removed'])}
   (R.changes||[]).slice(0,4).forEach(function(c){L.push([ts(),c.severity==='high'?'er':c.severity==='medium'?'wa':'','diff  '+c.detail])});
@@ -564,6 +590,27 @@ function renderFindings(){var c=R.cves,cnt={Applicable:0,Likely:0,'Not applicabl
 $$('#cfilters button').forEach(function(b){b.addEventListener('click',function(){cfilter=b.getAttribute('data-f');$$('#cfilters button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});renderFindings()})});
 
 /* ---------- vendors ---------- */
+var tiFilter='active';
+function renderIntel(){var T=R.threat_intel;if(!T){$('#tilist').innerHTML='<div class="card empty">This scan has no threat-intel data. Rerun the scan with the current TRACE version.</div>';$('#tisum').innerHTML='';$('#ticov').innerHTML='';return}
+  var c=T.counts,L=T.leads,act=L.filter(function(l){return l.status==='Corroborated'||l.status==='Lead'});
+  var crit=act.filter(function(l){return l.severity==='Critical'||l.severity==='High'}).length;
+  $('#tisum').innerHTML=[['Corroborated',c.Corroborated,'two sources or scan match','var(--red)'],['Leads',c.Lead,'single source, watch','var(--amber)'],['Needs review',c['Needs review'],'unclear if it is us','var(--violet)'],['Not ours',c['Not ours'],'look-alike companies filtered','var(--muted)']]
+    .map(function(k){return '<div class="card kpi" style="--accent:'+k[3]+'"><div class="k">'+k[0]+'</div><div class="n">'+k[1]+'</div><div class="l">'+k[2]+'</div></div>'}).join('');
+  var lc={Critical:'var(--red)',High:'var(--orange)',Medium:'var(--amber)',Low:'var(--cyan)',Info:'var(--line2)'};
+  var sc={Corroborated:'c-red',Lead:'c-amber','Needs review':'c-violet','Not ours':'c-grey'};
+  var shown=tiFilter==='all'?L:L.filter(function(l){return l.status!=='Not ours'});
+  $('#tilist').innerHTML=shown.length?shown.map(function(l){var i=L.indexOf(l);return '<div class="lead" tabindex="0" data-i="'+i+'" style="--lc:'+lc[l.severity]+'"><div class="t"><span class="ttl">'+esc(l.title)+'</span><span class="badges">'+chip(l.status,sc[l.status])+' '+(l.severity!=='Info'?riskChip(l.severity):'')+' '+chip(l.kind_label,'c-grey')+'</span></div>'+
+    '<div class="sum">'+esc(l.summary)+'</div><div class="meta">'+l.sources.length+' source'+(l.sources.length===1?'':'s')+' · P(ours) '+pct(l.p_org)+' · confidence '+pct(l.confidence)+'<span class="cbar"><i style="width:'+Math.round(l.confidence*100)+'%"></i></span> · first seen '+esc((l.first_seen||'').slice(0,10))+'</div></div>'}).join(''):'<div class="card empty">No threat-intel leads for this scan.</div>';
+  $$('#tilist .lead').forEach(function(el){el.addEventListener('click',function(){tiDrawer(L[+el.getAttribute('data-i')])})});
+  $('#ticov').innerHTML=(T.coverage||[]).map(function(s){var ok=/^(ran|replayed|imported)/.test(s.status);return '<li><span>'+esc(s.source)+'</span><span class="st'+(ok?' ok':'')+'">'+esc(s.status)+'</span></li>'}).join('')}
+function tiDrawer(l){var ind=l.indicators||{},rows=[['Status',chip(l.status,'c-grey')+' · '+esc(l.corroboration)],['Severity',l.severity!=='Info'?riskChip(l.severity):'Info'],['P(ours)',pct(l.p_org)],['Confidence',pct(l.confidence)]];
+  if(l.asset)rows.push(['Linked asset','<span class="mono">'+esc(l.asset)+'</span>'+(l.business_tag?' '+chip(l.business_tag.replace('_',' '),'c-grey'):'')]);
+  ['accounts','hosts','domains','ips','urls'].forEach(function(k){if(ind[k])rows.push([k.charAt(0).toUpperCase()+k.slice(1),'<span class="mono">'+esc(ind[k].join(', '))+'</span>'])});
+  if(ind.secret)rows.push(['Secret','<span class="mono">'+esc(ind.secret.kind+': '+ind.secret.masked)+'</span> (masked)']);
+  if(l.password_exposed)rows.push(['Password','Exposed in source; not stored by TRACE']);
+  rows.push(['Action',esc(l.action)]);
+  var why='<h4>Why TRACE thinks this is (or is not) us</h4>'+l.evidence.map(function(f){return '<div class="fac"><span>'+esc(f.why)+'</span><span class="bar"><i style="width:'+Math.min(100,Math.abs(f.weight)*18)+'%;'+(f.weight<0?'background:var(--red)':'')+'"></i></span><span class="mono">'+(f.weight>0?'+':'')+f.weight+'</span></div>'}).join('')+'<p class="note">Evidence-weighted log-odds; bias '+(-2)+'.</p>';
+  openDrawer({title:l.title,sub:l.kind_label,rows:rows,html:why,ev:l.sources.map(function(s){return {source:s.name+' · reliability '+s.reliability,raw:(s.ref||'')+(s.mention?'  ['+s.mention+']':''),observed_at:s.seen}})})}
 function renderVendors(){$('#vtbody').innerHTML=R.third_parties.map(function(v,i){return '<tr class="row" tabindex="0" data-i="'+i+'"><td><b>'+esc(v.name)+'</b>'+(v.unpinned_scripts?' '+chip('No SRI','c-amber'):'')+'</td><td>'+esc(v.category)+'</td><td class="mono" style="font-size:12px">'+esc(v.relations.join(', '))+'</td><td>'+(v.assets.length||'Domain-wide')+'</td><td>'+riskChip(v.risk)+'</td><td>'+(v.assets.length?'<button class="btn ghost" data-sim="'+esc(v.name)+'">Blast radius</button>':'')+'</td></tr>'}).join('');
   $$('#vtbody tr').forEach(function(r){var v=R.third_parties[+r.getAttribute('data-i')];r.addEventListener('click',function(e){if(e.target.getAttribute('data-sim'))return;openDrawer({title:v.name,sub:v.category,rows:[['Risk',riskChip(v.risk)+' <span class="mono">'+v.risk_score.toFixed(2)+'</span>'],['Connects via',esc(v.relations.join(', ').replace(/_/g,' '))],['Assets',esc(v.assets.join(', ')||'Domain-wide (mail or DNS)')]],ev:v.evidence})})});
   $$('#vtbody [data-sim]').forEach(function(b){b.addEventListener('click',function(){show('graph');selectVendor(b.getAttribute('data-sim'))})})}
@@ -690,7 +737,7 @@ function renderBench(){if(!BM){$('#bmtiles').innerHTML='<div class="card empty">
   $('#bmcaveat').textContent=b.caveat}
 
 /* ---------- navigation, live status, scan runner ---------- */
-var VIEWS={overview:'Overview',assets:'Assets',apis:'API inventory',findings:'Vulnerabilities',vendors:'Third parties',graph:'Attack graph',remediation:'Remediation lab',benchmark:'Benchmark'};
+var VIEWS={overview:'Overview',assets:'Assets',apis:'API inventory',findings:'Vulnerabilities',vendors:'Third parties',intel:'Threat intelligence',graph:'Attack graph',remediation:'Remediation lab',benchmark:'Benchmark'};
 function show(name){if(!VIEWS[name])name='overview';$$('.view').forEach(function(v){v.hidden=v.id!==name});
   $$('.nav button').forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-view')===name)});$('#vtitle').textContent=VIEWS[name];closeDrawer();
   try{if(location.hash!=='#'+name)history.replaceState(null,'','#'+name)}catch(e){}}
@@ -701,17 +748,18 @@ function setLive(){var d=$('#livedot');d.classList.toggle('static',!API);$('#liv
 function renderAll(){hl=null;applied={};APEX='.'+((R.seed_domains||[])[0]||'acme-lab.example');
   $('#orgname').textContent=R.organisation+' · '+R.seed_domains.join(', ');$('#modechip').textContent=R.mode==='lab'?'Lab replay':'Live scan';
   $('#scanid').textContent=R.scan_id;$('#observed').textContent=R.observed_at.replace('T',' ').replace('Z',' UTC');
-  $('#n-assets').textContent=R.assets.length;$('#n-apis').textContent=R.apis.length;$('#n-cves').textContent=R.summary.cve_flagged;$('#n-vendors').textContent=R.third_parties.length;
+  $('#n-assets').textContent=R.assets.length;$('#n-apis').textContent=R.apis.length;$('#n-cves').textContent=R.summary.cve_flagged;$('#n-vendors').textContent=R.third_parties.length;$('#n-intel').textContent=(R.summary.intel_leads!=null?R.summary.intel_leads:'');
   $('#foot').textContent=(R.mode==='lab'?'Acme Lab is a fictional organisation on the reserved .example domain; scans replay recorded observations through the real engines. ':'')+'Modelled probabilities rank risk; they are not forecasts.';
   $('#nextscan').disabled=!API||SCANS.some(function(s){return s.id==='lab_scan_2'});$('#resetdemo').disabled=!API;setLive();
-  renderOverview();renderAssets();renderApis();renderFindings();renderVendors();renderGraph();renderRem();renderBench()}
+  renderOverview();renderAssets();renderApis();renderFindings();renderVendors();renderIntel();renderGraph();renderRem();renderBench()}
 function boot(sel){return loadScans().then(function(s){SCANS=s;
     $('#scansel').innerHTML=s.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.label||x.id)+'</option>'}).join('');
     var id=sel||(s.length?s[s.length-1].id:'latest');$('#scansel').value=id;return Promise.all([loadScan(id),loadBench()])})
   .then(function(x){R=x[0];BM=x[1];renderAll();show(location.hash.slice(1)||'overview');startPoll()})
   .catch(function(e){document.querySelector('main').innerHTML='<div class="card empty">Could not load TRACE data: '+esc(e.message)+'</div>'})}
+$$('#tifilters button').forEach(function(b){b.addEventListener('click',function(){tiFilter=b.getAttribute('data-f');$$('#tifilters button').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});renderIntel()})});
 $('#scansel').addEventListener('change',function(){loadScan(this.value).then(function(r){R=r;renderAll()})});
-var STAGES=['collect','attribution','prediction','environment','technology','apis','cve','third_parties','risk'];
+var STAGES=['collect','attribution','prediction','environment','technology','apis','cve','third_parties','threat_intel','risk'];
 function runStages(){$('#stages').innerHTML=STAGES.map(function(s){return '<div class="stage" data-s="'+s+'"><i></i>'+s.replace('_',' ')+'</div>'}).join('');$('#overlay').hidden=false;
   var i=0;return new Promise(function(res){(function nx(){var els=$$('.stage');if(i>0)els[i-1].className='stage done';if(i>=els.length){setTimeout(res,250);return}els[i].className='stage run';i++;setTimeout(nx,RM?0:280)})()})}
 $('#nextscan').addEventListener('click',function(){var b=this;b.disabled=true;

@@ -9,7 +9,8 @@ from ..scope import Scope
 
 class LabSource:
     def __init__(self, scan_file: str | Path):
-        self.raw = json.loads(Path(scan_file).read_text())
+        self.path = Path(scan_file)
+        self.raw = json.loads(self.path.read_text())
 
     def collect(self, scope: Scope) -> dict:
         obs = json.loads(json.dumps(self.raw))  # deep copy
@@ -40,6 +41,16 @@ class LabSource:
             if host in self.raw.get(section, {}) and scope.allow_active(f"replay_{section}", host):
                 out[section] = self.raw[section][host]
         return out
+
+    def intel(self, scope: Scope, assets: list[dict], lookalikes: list[dict]) -> tuple[list[dict], list[dict]]:
+        """Recorded threat-intel mentions (lawful sources only) and which sources ran."""
+        f = self.path.parent / "intel_feed.json"
+        if not f.exists():
+            return [], [{"source": "Recorded lab feed", "status": "missing"}]
+        ms = json.loads(f.read_text())["mentions"]
+        names = sorted({m["source"] for m in ms})
+        return ms, [{"source": n, "status": "replayed"} for n in names] + \
+            [{"source": "TRACE certificate-transparency scan", "status": "ran"}]
 
     def resolver(self):
         dns = self.raw["dns"]

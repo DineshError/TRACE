@@ -26,7 +26,7 @@ def main():
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--lab", type=int, choices=[1, 2])
     g.add_argument("--live", metavar="SCOPE_YAML")
-    g.add_argument("--domain", metavar="DOMAIN", help="e.g. testphp.vulnweb.com")
+    g.add_argument("--domain", metavar="DOMAIN", help="e.g. testphp.vulnweb.com, or several: au.bank.in,aubank.in")
     au = s.add_mutually_exclusive_group()
     au.add_argument("--public-test-site", metavar="URL", help="page where the owner invites scanning")
     au.add_argument("--authorised-by", metavar="REFERENCE", help="your written permission, e.g. an email or ticket id")

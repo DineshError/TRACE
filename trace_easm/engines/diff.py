@@ -50,5 +50,16 @@ def diff(prev: dict, cur: dict) -> list[dict]:
     ca_ = idx(cur, "apis", lambda a: a["endpoint"])
     for k in sorted(set(ca_) - set(pa_)):
         ch.append({"type": "new_api", "severity": "medium" if ca_[k]["shadow"] else "low", "target": k, "detail": f"New API endpoint {k}"})
+    pl = {l["id"]: l for l in (prev.get("threat_intel") or {}).get("leads", [])}
+    for l in (cur.get("threat_intel") or {}).get("leads", []):
+        if l["status"] not in ("Corroborated", "Lead"):
+            continue
+        was = pl.get(l["id"], {}).get("status")
+        if was not in ("Corroborated", "Lead"):
+            ch.append({"type": "new_threat_lead", "severity": "high" if l["severity"] in ("Critical", "High") else "medium",
+                       "target": l["asset"] or l["id"], "detail": f"New threat-intel {l['status'].lower()}: {l['title']}"})
+        elif was == "Lead" and l["status"] == "Corroborated":
+            ch.append({"type": "threat_corroborated", "severity": "high", "target": l["asset"] or l["id"],
+                       "detail": f"Lead now corroborated: {l['title']}"})
     order = {"high": 0, "medium": 1, "low": 2, "info": 3}
     return sorted(ch, key=lambda c: order[c["severity"]])

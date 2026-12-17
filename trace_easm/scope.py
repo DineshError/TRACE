@@ -58,18 +58,20 @@ class Scope:
         transparency and public DNS). Active checks need --public-test-site URL
         or --authorised-by REFERENCE (or a TXT proof in a full scope file)."""
         from .util import apex_of
-        host = target.lower().strip().removeprefix("https://").removeprefix("http://").split("/")[0].split(":")[0].rstrip(".")
-        apex = apex_of(host)
-        hosts = list(dict.fromkeys([host, apex, "www." + apex]))
+        clean = [t.lower().strip().removeprefix("https://").removeprefix("http://").split("/")[0].split(":")[0].rstrip(".")
+                 for t in target.split(",") if t.strip()]
+        apexes = list(dict.fromkeys(apex_of(h) for h in clean))
+        hosts = list(dict.fromkeys([h for h in clean] + [x for a in apexes for x in (a, "www." + a)]))
         auth = None
         if public_test_site:
             auth = {"type": "public_test_site", "reference": public_test_site}
         elif authorised_by:
             auth = {"type": "written_permission", "reference": authorised_by}
+        kws = list(dict.fromkeys(a.split(".")[0] for a in apexes))
         return cls(
-            organisation=apex, seed_domains=[apex], keywords=[apex.split(".")[0]],
-            inventory=hosts, allow_apexes=[apex], active_enabled=auth is not None, proof_record=None,
-            crown_jewels=[{"id": "main_data", "name": f"{apex} application data", "serves_via": hosts, "leak_markers": []}],
+            organisation=", ".join(apexes), seed_domains=apexes, keywords=kws,
+            inventory=hosts, allow_apexes=apexes, active_enabled=auth is not None, proof_record=None,
+            crown_jewels=[{"id": "main_data", "name": f"{apexes[0]} application data", "serves_via": hosts, "leak_markers": []}],
             business_tags={}, authorisation=auth,
         )
 

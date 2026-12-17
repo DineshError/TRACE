@@ -154,3 +154,49 @@ def test_reset_keeps_live_scans(tmp_path, monkeypatch):
     assert store.next_live_id() == "live_2"
     assert store.previous_live(["vulnweb.com"])["scan_id"] == "live_1"
     assert store.previous_live(["acme-lab.example"]) is None
+
+
+def test_indian_bank_domains_stay_in_their_own_scope():
+    from trace_easm.scope import Scope
+    from trace_easm.util import apex_of
+    assert apex_of("www.au.bank.in") == "au.bank.in"
+    s = Scope.quick("https://www.au.bank.in,aubank.in")
+    assert s.seed_domains == ["au.bank.in", "aubank.in"]
+    s = Scope.quick("au.bank.in", authorised_by="test")
+    assert s.verify_ownership([]) and s.allow_active("http_get", "netbanking.au.bank.in")
+    assert not s.allow_active("http_get", "sbi.bank.in")
+
+
+def test_threat_intel_lab():
+    r1 = run(LabSource(LAB / "scan_1.json"), Scope.load(LAB / "scope.yaml"), scan_id="t1")
+    r2 = run(LabSource(LAB / "scan_2.json"), Scope.load(LAB / "scope.yaml"), prev=r1, scan_id="t2")
+    leads = {tuple(l["mentions"]): l for l in r2["threat_intel"]["leads"]}
+    assert leads[("m01", "m02")]["status"] == "Corroborated"          # two independent sources
+    assert leads[("m13",)]["status"] == "Lead"                         # one source stays a lead
+    assert leads[("m03",)]["status"] == "Not ours"                     # acme-labs is another company
+    assert leads[("m11",)]["status"] == "Not ours"
+    assert leads[("m12",)]["p_org"] >= 0.5                             # phishing domain imitating the brand
+    assert any(c["type"] == "new_threat_lead" for c in r2["changes"])
+    # corroborated leaked credential becomes an entry point with its own fix
+    assert any(e["kind"] == "leaked_credential" for e in r1["attack_graph"]["edges"])
+    assert any(f["id"].startswith("ti:") for f in r1["fixes"])
+
+
+def test_threat_intel_never_keeps_secrets():
+    from trace_easm.engines.threatintel import sanitise, mask_email
+    from trace_easm.collectors.intel_live import find_secrets
+    m = sanitise({"id": "x", "password": "hunter2", "secret": {"kind": "AWS", "masked": "AKIA••••", "value": "AKIAXXXX"}})
+    assert "password" not in m and m["secret"] == {"kind": "AWS", "masked": "AKIA••••"}
+    assert mask_email("j.mehta@acme-lab.example").startswith("j•")
+    s = find_secrets('aws = "AKIAABCDEFGHIJKLMNOP"\npassword: changeme')
+    assert s == [{"kind": "AWS access key", "masked": "AKIA••••MNOP"}]
+    r = run(LabSource(LAB / "scan_2.json"), Scope.load(LAB / "scope.yaml"))
+    assert "mehta@" not in json.dumps(r["threat_intel"])
+
+
+def test_typosquats_stay_outside_scope():
+    from trace_easm.collectors.intel_live import typosquats
+    s = Scope.quick("au.bank.in,aubank.in")
+    t = typosquats(s)
+    assert "aubank.com" in t and "aubank-kyc.in" in t
+    assert not any(s.in_apex(d) for d in t)

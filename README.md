@@ -66,6 +66,40 @@ docker compose up --build            # http://localhost:8000
 * **Static demo (free, no server):** the GitHub Pages workflow in `.github/workflows/pages.yml` runs the pipeline and publishes the dashboard with its real output (`python scripts/export_static.py` does the same locally into `site/`). Enable it under *Settings → Pages → Source: GitHub Actions*.
 * **Full app with API:** `render.yaml` deploys the Docker image on Render's free tier (*New → Blueprint*). Any Docker host works.
 
+## Scanning a new domain in one line
+
+No code changes or scope file are needed for a new target:
+
+```bash
+# Public test site: the owner's page inviting scans turns on the safe active checks
+python -m trace_easm scan --domain testphp.vulnweb.com --public-test-site https://docs.invicti.com/appsec/authorized-target-scanning-policy
+
+# Your own domain with written permission (email, ticket id ...)
+python -m trace_easm scan --domain example.com --authorised-by "CISO approval email 2026-12-17"
+
+# Any other domain: passive only (certificate transparency and DNS, no probes)
+python -m trace_easm scan --domain example.com
+```
+
+Several seeds at once: `--domain au.bank.in,aubank.in`. Indian `.bank.in` and `.co.in` names are scoped to the bank's own domain (`au.bank.in`), never the shared suffix.
+
+Live scans are deliberately slow: about 3 seconds between hosts with random jitter, so a production site behind a WAF sees light, irregular traffic. Set `TRACE_PAUSE=10` for an even gentler overnight run.
+
+TRACE builds the scope from the domain (apex, `www`, the host you gave, one crown jewel for the site's data), saves it to `scopes/<domain>.yaml` and runs the scan. The dashboard shortens host names for whichever domain was scanned. For a richer result, edit the saved file (known inventory, crown jewels, business tags) and rerun with `--live scopes/<domain>.yaml`.
+
+The API takes the same shortcut: `POST /api/scans {"mode": "live", "domain": "testphp.vulnweb.com", "public_test_site": "https://..."}` (needs `TRACE_ALLOW_LIVE=1`).
+
+## Scanning real public test sites
+
+`scopes/vulnweb.yaml` points TRACE at the Acunetix/Invicti test sites (`*.vulnweb.com`), which Invicti lists as test websites designed for safe scanner testing ([policy](https://docs.invicti.com/appsec/authorized-target-scanning-policy)). The scope file records that authorisation in place of a TXT record.
+
+```bash
+python -m trace_easm scan --live scopes/vulnweb.yaml   # needs internet access (e.g. Codespaces)
+python -m trace_easm serve                             # pick the live scan in the scan menu
+```
+
+Keep it light: run one scan at a time. TRACE pauses between hosts and sends only GET requests. The lab answer key does not apply here, so the Benchmark tab still shows lab results.
+
 ## Scanning a real domain
 
 Only scan domains your organisation owns and has authorised you to assess.
@@ -160,3 +194,39 @@ tests/               pytest suite
 * The vendor catalogue lists the lab's fictional vendors; production use needs a real catalogue.
 * Registrable domains use the last two labels; production use needs the Public Suffix List.
 * SQLite stores snapshots; move to PostgreSQL for multi-user or large scopes.
+
+## Keeping data inside the bank (LLM via Amazon Bedrock)
+
+The pipeline does not need an LLM at scan time: CVE preconditions are pre-extracted into `intel/cves.json`. When new CVEs are added, only public advisory text is sent to the model, never scan results. To keep even that inside the bank's AWS account in India:
+
+```bash
+pip install "anthropic[bedrock]"
+export TRACE_LLM_PROVIDER=bedrock TRACE_BEDROCK_REGION=ap-south-1
+export TRACE_LLM_MODEL=<Claude model ID from the Bedrock console>
+```
+
+## Threat intelligence (Phase 4)
+
+The **Threat intel** tab shows leaked credentials, secrets in public code, threat-feed indicators and look-alike sites that concern the organisation.
+
+How a mention becomes a lead:
+
+1. **Is it about us?** Evidence-weighted log-odds: our apex domain in an email, host or URL (+4.5), an IP of one of our assets (+3), a phishing domain imitating the brand (+5), the brand named in the text (+1.2), and only another organisation's domains (−4). Similar-sounding companies (acme-labs vs acme-lab) are filtered out as **Not ours**. Unclear items stay visible as **Needs review**.
+2. **Corroborated or just a lead?** Corroborated needs two independent sources, or one reliable source plus a match from TRACE's own scan. A single source stays a **Lead**, as the bank's guardrails ask.
+3. **Impact.** Confidence = P(ours) × (1 − Π(1 − source reliability)), with Admiralty-style reliability A–E. Corroborated leaked credentials and secrets become entry points in the attack graph, so they appear in attack paths and get a fix in the remediation plan.
+
+Passwords and secret values are never stored: only a flag and a masked value (`AKIA••••MNOP`, `j••••@domain`). TRACE never tries a credential.
+
+Live sources (each is skipped, and shown as skipped, if its key is missing):
+
+| Source | What it finds | Setting |
+|---|---|---|
+| Typosquat DNS sweep | Registered look-alike domains (brand on other TLDs, brand + login/kyc/netbanking, homoglyphs, typos) | none |
+| Public GitHub code search | Public files naming the bank's domain that contain a secret | `GITHUB_TOKEN` (already set in Codespaces) |
+| AlienVault OTX | Community threat pulses mentioning our domains and hosts | `OTX_API_KEY` (free account) |
+| abuse.ch URLhaus | Malware URLs hosted on our domains | `URLHAUS_AUTH_KEY` (free account) |
+| Approved provider feed | Breach-data or dark-web monitoring exports the bank already licenses | `TRACE_INTEL_FEED=path/to/export.json` |
+
+TRACE does not visit criminal forums, buy data or use leaked credentials. Dark-web coverage comes from a lawful provider's export in the same JSON format as `lab/acme_lab/intel_feed.json`.
+
+Seed every domain the bank owns (`--domain au.bank.in,aubank.in`), otherwise its own second domain shows up as a look-alike. Look-alike leads say to check for defensive registrations first.
