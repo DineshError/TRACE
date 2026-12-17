@@ -2,6 +2,8 @@
 
   scan --lab 1|2           replay a recorded Acme Lab scan and store it
   scan --live SCOPE.yaml   run a live scan (only on domains you may test)
+  scan --domain DOMAIN     quick live scan of one domain, no scope file needed
+       [--public-test-site URL | --authorised-by REFERENCE]   turn on active checks
   serve [--port 8000]      start the API and dashboard
 """
 from __future__ import annotations
@@ -24,6 +26,10 @@ def main():
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--lab", type=int, choices=[1, 2])
     g.add_argument("--live", metavar="SCOPE_YAML")
+    g.add_argument("--domain", metavar="DOMAIN", help="e.g. testphp.vulnweb.com")
+    au = s.add_mutually_exclusive_group()
+    au.add_argument("--public-test-site", metavar="URL", help="page where the owner invites scanning")
+    au.add_argument("--authorised-by", metavar="REFERENCE", help="your written permission, e.g. an email or ticket id")
     s.add_argument("--json", action="store_true", help="print the full result")
     v = sub.add_parser("serve")
     v.add_argument("--port", type=int, default=8000)
@@ -40,9 +46,17 @@ def main():
         res = run(LabSource(LAB / f"scan_{a.lab}.json"), scope, prev=prev, scan_id=f"lab_scan_{a.lab}", mode="lab")
         store.save_scan(res, label=f"Acme Lab replay, scan {a.lab}")
     else:
-        scope = Scope.load(a.live)
+        if a.domain:
+            scope = Scope.quick(a.domain, a.public_test_site, a.authorised_by)
+            out = Path("scopes") / f"{scope.seed_domains[0]}.yaml"
+            out.parent.mkdir(exist_ok=True)
+            out.write_text(scope.to_yaml())
+            mode = "active checks ON" if scope.active_enabled else "passive only (no authorisation given)"
+            print(f"Scope saved to {out} ({mode}). Edit it to add inventory or crown jewels, then use --live {out}")
+        else:
+            scope = Scope.load(a.live)
         from .collectors.live import LiveSource
-        res = run(LiveSource(), scope, prev=store.get_scan("latest"), scan_id=f"live_{len(store.list_scans()) + 1}", mode="live")
+        res = run(LiveSource(), scope, prev=store.previous_live(scope.seed_domains), scan_id=store.next_live_id(), mode="live")
         store.save_scan(res, label=f"Live scan of {', '.join(scope.seed_domains)}")
     print(json.dumps(res if a.json else res["summary"], indent=2))
 

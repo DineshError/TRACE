@@ -26,17 +26,24 @@ def _now():
 
 
 class LiveSource:
-    def __init__(self, timeout: float = 8.0, max_hosts: int = 150):
+    def __init__(self, timeout: float = 8.0, max_hosts: int = 150, pause: float = 0.4):
         self.timeout = timeout
         self.max_hosts = max_hosts
+        self.pause = pause  # seconds between hosts, to stay gentle with targets
 
     # ---------------------------------------------------------- passive
     def ct_search(self, query: str) -> list[dict]:
         import httpx
-        r = httpx.get("https://crt.sh/", params={"q": query, "output": "json"}, timeout=40, headers={"User-Agent": UA})
-        r.raise_for_status()
+        try:
+            r = httpx.get("https://crt.sh/", params={"q": query, "output": "json"}, timeout=60, headers={"User-Agent": UA})
+            r.raise_for_status()
+            rows = r.json()
+        except Exception as e:  # crt.sh is often slow; carry on with the other sources
+            print(f"[trace] certificate transparency lookup for {query!r} failed: {e}")
+            return []
+        r_json = rows
         out = []
-        for row in r.json():
+        for row in r_json:
             sans = sorted({n.strip().lower().lstrip("*.") for n in row.get("name_value", "").split("\n") if n.strip()})
             out.append({"id": f"crt-{row.get('id')}", "sans": sans, "issuer": row.get("issuer_name", ""),
                         "not_before": row.get("not_before", "")})
@@ -93,10 +100,13 @@ class LiveSource:
                     seen.update(c["sans"])
             except Exception:
                 pass
-        hosts = sorted(seen)[: self.max_hosts]
+        seen.update(h for h in scope.inventory)
+        hosts = sorted(seen, key=lambda h: (h not in scope.inventory, not scope.in_apex(h), h))[: self.max_hosts]
+        print(f"[trace] {len(hosts)} candidate hosts")
         self._client = httpx.Client(timeout=self.timeout, follow_redirects=True, headers={"User-Agent": UA}, verify=True)
         self._resolve = resolve
         for host in hosts:
+            time.sleep(self.pause)
             got = self.fetch(host, scope)
             if not got.get("dns"):
                 continue
@@ -120,9 +130,15 @@ class LiveSource:
         out: dict = {"dns": self._resolve(host)}
         if not out["dns"]:
             return out
-        try:
-            r = client.get(f"https://{host}/")
-        except Exception:
+        r, base = None, None
+        for scheme in ("https", "http"):
+            try:
+                r = client.get(f"{scheme}://{host}/")
+                base = f"{scheme}://{host}"
+                break
+            except Exception:
+                continue
+        if r is None:
             return out
         scope._log("public_fetch", host, True, "single home-page request")
         html = r.text[:200_000]
@@ -131,14 +147,14 @@ class LiveSource:
         scripts = re.findall(r'<script[^>]+src="([^"]+)"', html, re.I)
         fav = None
         try:
-            fr = client.get(f"https://{host}/favicon.ico")
+            fr = client.get(f"{base}/favicon.ico")
             if fr.status_code == 200 and fr.content:
                 fav = mmh3.hash(base64.encodebytes(fr.content))
         except Exception:
             pass
         robots = ""
         try:
-            rr = client.get(f"https://{host}/robots.txt")
+            rr = client.get(f"{base}/robots.txt")
             robots = rr.text[:2000] if rr.status_code == 200 else ""
         except Exception:
             pass
@@ -147,7 +163,7 @@ class LiveSource:
         out["js"] = {}
         if scope.allow_active("fetch_js", host):
             for s in scripts[:10]:
-                url = urljoin(f"https://{host}/", s)
+                url = urljoin(f"{base}/", s)
                 if urlparse(url).hostname == host:
                     try:
                         out["js"][url] = client.get(url).text[:500_000]
@@ -157,10 +173,9 @@ class LiveSource:
             out["probes"] = {}
             for p in SAFE_PROBES:
                 try:
-                    pr = client.get(f"https://{host}{p}")
+                    pr = client.get(f"{base}{p}")
                     if pr.status_code < 400:
                         out["probes"][p] = {"status": pr.status_code, "body": pr.text[:20_000]}
                 except Exception:
                     pass
         return out
-

@@ -77,6 +77,9 @@ class ScanRequest(BaseModel):
     mode: str = "lab"
     step: int = 2
     scope_file: str | None = None
+    domain: str | None = None
+    public_test_site: str | None = None
+    authorised_by: str | None = None
 
 
 @app.post("/api/scans")
@@ -91,8 +94,11 @@ def new_scan(req: ScanRequest):
         if not ALLOW_LIVE:
             raise HTTPException(403, "Live scans are disabled on this server. Run TRACE locally with TRACE_ALLOW_LIVE=1 and your own scope file.")
         from .collectors.live import LiveSource
-        scope = Scope.load(req.scope_file or (ROOT / "scope.yaml"))
-        res = run(LiveSource(), scope, prev=store.get_scan("latest"), scan_id=f"live_{len(store.list_scans()) + 1}", mode="live")
+        if req.domain:
+            scope = Scope.quick(req.domain, req.public_test_site, req.authorised_by)
+        else:
+            scope = Scope.load(req.scope_file or (ROOT / "scope.yaml"))
+        res = run(LiveSource(), scope, prev=store.previous_live(scope.seed_domains), scan_id=store.next_live_id(), mode="live")
         store.save_scan(res, label=f"Live scan of {', '.join(scope.seed_domains)}")
         return res["summary"]
     raise HTTPException(400, "mode must be lab or live")

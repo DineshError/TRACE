@@ -17,9 +17,15 @@ largest drop in total crown-jewel risk per unit of effort.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import networkx as nx
 
 from ..models import ev
+from ..util import vcmp
+
+EOL_FILE = Path(__file__).resolve().parents[2] / "intel" / "eol.json"
 
 WEIGHTS = {"E": 0.25, "A": 0.20, "S": 0.15, "X": 0.25, "B": 0.15}
 ENV_W = {"Production": 1.0, "UAT": 0.7, "Development": 0.6, "QA": 0.5, "Testing": 0.5, "Sandbox": 0.4}
@@ -28,9 +34,17 @@ EXPLOIT_SCALE = 0.5  # turns a 0..1 risk score into a modelled chance of success
 VENDOR_PRIOR = 0.08   # yearly chance a given vendor is compromised (illustrative modelling assumption)
 
 
-def exposures(assets: list[dict], apis: list[dict], third: dict, obs: dict) -> list[dict]:
+def exposures(assets: list[dict], apis: list[dict], third: dict, obs: dict, techs: list[dict] = ()) -> list[dict]:
     at = obs["observed_at"]
     out = []
+    eol = {e["product"]: e for e in json.loads(EOL_FILE.read_text())["products"]}
+    for t in techs:
+        e = eol.get(t["product"])
+        if e and t.get("version") and vcmp(t["version"], e["supported_from"]) < 0:
+            out.append({"key": f"eol:{t['product']}@{t['host']}", "type": "end_of_life", "host": t["host"], "severity": 0.6,
+                        "exploitability": 0.4, "title": f"{t['name']} {t['version']} is end-of-life (no security fixes)",
+                        "confidence": round(t["confidence"] * 0.9, 3), "product": t["product"], "product_name": t["name"],
+                        "evidence": t["evidence"][:2] + [ev("eol_catalogue", e["note"], at).to_dict()]})
     for a in assets:
         h = a["host"]
         if a["environment"] != "Production" and (obs["http"].get(h) or obs["dns"].get(h, {}).get("A")):
@@ -179,6 +193,9 @@ def candidate_fixes(G: nx.MultiDiGraph, scored: list[dict], assets: list[dict], 
         if s["kind"] == "graphql_introspection":
             fixes.append({"id": f"graphql:{s['host']}", "title": f"Require auth and disable introspection on {nm(s['host'])} GraphQL",
                           "effort": 1, "edges": [["internet", s["host"], s["key"]]]})
+        if s["kind"] == "end_of_life":
+            fixes.append({"id": f"eol:{s['host']}:{s['key']}", "title": f"Upgrade end-of-life software on {nm(s['host'])}", "effort": 3,
+                          "edges": [["internet", s["host"], s["key"]]]})
         if s["kind"] == "subdomain_takeover":
             fixes.append({"id": f"dns:{s['host']}", "title": f"Remove the dangling {nm(s['host'])} CNAME", "effort": 1,
                           "edges": [["internet", s["host"], s["key"]]]})

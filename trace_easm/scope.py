@@ -29,6 +29,7 @@ class Scope:
     proof_record: str | None
     crown_jewels: list[dict]
     business_tags: dict[str, str]
+    authorisation: dict | None = None
     ownership_verified: bool = False
     audit: list[dict] = field(default_factory=list)
 
@@ -46,7 +47,39 @@ class Scope:
             proof_record=(d.get("ownership_proof") or {}).get("record"),
             crown_jewels=d.get("crown_jewels", []),
             business_tags={k.lower(): v for k, v in (d.get("business_tags") or {}).items()},
+            authorisation=d.get("authorisation"),
         )
+
+    @classmethod
+    def quick(cls, target: str, public_test_site: str | None = None, authorised_by: str | None = None) -> "Scope":
+        """Build a scope from a single domain, so a new target needs no YAML.
+
+        Without an authorisation reference the scan is passive only (certificate
+        transparency and public DNS). Active checks need --public-test-site URL
+        or --authorised-by REFERENCE (or a TXT proof in a full scope file)."""
+        from .util import apex_of
+        host = target.lower().strip().removeprefix("https://").removeprefix("http://").split("/")[0].split(":")[0].rstrip(".")
+        apex = apex_of(host)
+        hosts = list(dict.fromkeys([host, apex, "www." + apex]))
+        auth = None
+        if public_test_site:
+            auth = {"type": "public_test_site", "reference": public_test_site}
+        elif authorised_by:
+            auth = {"type": "written_permission", "reference": authorised_by}
+        return cls(
+            organisation=apex, seed_domains=[apex], keywords=[apex.split(".")[0]],
+            inventory=hosts, allow_apexes=[apex], active_enabled=auth is not None, proof_record=None,
+            crown_jewels=[{"id": "main_data", "name": f"{apex} application data", "serves_via": hosts, "leak_markers": []}],
+            business_tags={}, authorisation=auth,
+        )
+
+    def to_yaml(self) -> str:
+        d = {"organisation": self.organisation, "seed_domains": self.seed_domains, "keywords": self.keywords,
+             "inventory": self.inventory, "active_checks": {"enabled": self.active_enabled, "allow_apexes": self.allow_apexes},
+             "crown_jewels": self.crown_jewels, "business_tags": self.business_tags}
+        if self.authorisation:
+            d["authorisation"] = self.authorisation
+        return yaml.safe_dump(d, sort_keys=False)
 
     # ------------------------------------------------------------------
     def _log(self, action: str, target: str, allowed: bool, reason: str) -> None:
@@ -54,10 +87,19 @@ class Scope:
                            "target": target, "allowed": allowed, "reason": reason})
 
     def verify_ownership(self, txt_records: list[str]) -> bool:
+        """Active checks need either the TXT proof on a seed domain, or a written
+        authorisation recorded in the scope file (for example a public test site
+        whose owner invites scanning). Both are logged."""
         ok = self.proof_record is not None and any(self.proof_record in t for t in txt_records)
+        reason = "TXT proof found"
+        auth = self.authorisation or {}
+        if not ok and auth.get("type") in ("public_test_site", "written_permission") and auth.get("reference"):
+            ok = True
+            reason = f"Authorised by {auth['type'].replace('_', ' ')}: {auth['reference']}"
+        elif not ok:
+            reason = "TXT proof missing: active checks stay off"
         self.ownership_verified = ok
-        self._log("verify_ownership", ",".join(self.seed_domains), ok,
-                  "TXT proof found" if ok else "TXT proof missing: active checks stay off")
+        self._log("verify_ownership", ",".join(self.seed_domains), ok, reason)
         return ok
 
     def in_apex(self, host: str) -> bool:

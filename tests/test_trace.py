@@ -101,3 +101,56 @@ def test_api_endpoints(tmp_path, monkeypatch):
         r = c.post("/api/simulate/compromise", json={"vendor": "polyfill-cdn"}).json()
         assert "portal.acme-lab.example" in r["assets"]
         assert c.post("/api/scans", json={"mode": "live"}).status_code == 403
+
+
+def test_public_test_site_authorisation():
+    s = Scope.load(Path(__file__).resolve().parents[1] / "scopes" / "vulnweb.yaml")
+    assert s.verify_ownership([])
+    assert s.allow_active("probe", "testphp.vulnweb.com")
+    assert not s.allow_active("probe", "www.example.com")
+
+
+def test_live_headers_and_end_of_life():
+    from trace_easm.engines.risk import exposures
+    from trace_easm.engines.tech import detect
+    obs = {"observed_at": "t", "js": {}, "dns": {}, "probes": {},
+           "http": {"h": {"headers": {"server": "Microsoft-IIS/8.5", "x-powered-by": "PHP/5.6.40"}, "html": ""}}}
+    techs = detect("h", obs)
+    for t in techs:
+        t["evidence"] = [e.to_dict() for e in t["evidence"]]
+    assert {(t["product"], t["version"]) for t in techs} == {("iis", "8.5"), ("php", "5.6.40")}
+    eol = [e for e in exposures([], [], {"takeovers": []}, obs, techs) if e["type"] == "end_of_life"]
+    assert len(eol) == 2
+
+
+def test_quick_scope_from_domain():
+    from trace_easm.scope import Scope
+    s = Scope.quick("https://testphp.vulnweb.com/login.php")
+    assert s.seed_domains == ["vulnweb.com"] and "testphp.vulnweb.com" in s.inventory
+    assert not s.active_enabled and not s.verify_ownership([])
+    s = Scope.quick("testphp.vulnweb.com", public_test_site="https://docs.invicti.com/appsec/authorized-target-scanning-policy")
+    assert s.verify_ownership([]) and s.allow_active("http_get", "testphp.vulnweb.com")
+    assert not s.allow_active("http_get", "example.org")
+    assert Scope.quick("shop.example.co.in").seed_domains == ["example.co.in"]
+    assert "authorisation" in s.to_yaml()
+
+
+def test_quick_scope_runs_through_pipeline():
+    from trace_easm.scope import Scope
+    from trace_easm.collectors.lab import LabSource
+    from trace_easm.pipeline import run
+    res = run(LabSource(LAB / "scan_1.json"), Scope.quick("acme-lab.example"), scan_id="q", mode="lab")
+    assert res["summary"] and res["jewels"][0]["id"] == "jewel:main_data"
+
+
+def test_reset_keeps_live_scans(tmp_path, monkeypatch):
+    from trace_easm import store
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    base = {"summary": {}, "seed_domains": ["vulnweb.com"]}
+    store.save_scan({**base, "scan_id": "lab_scan_1", "mode": "lab", "seed_domains": ["acme-lab.example"]})
+    store.save_scan({**base, "scan_id": store.next_live_id(), "mode": "live"})
+    store.clear()
+    assert [s["id"] for s in store.list_scans()] == ["live_1"]
+    assert store.next_live_id() == "live_2"
+    assert store.previous_live(["vulnweb.com"])["scan_id"] == "live_1"
+    assert store.previous_live(["acme-lab.example"]) is None

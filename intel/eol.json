@@ -1,0 +1,9 @@
+{
+ "_note": "Software lines that no longer receive security fixes from their maintainer (as of December 2026). A version below 'supported_from' is reported as end-of-life. Distribution builds may still be patched; TRACE notes that as a caveat.",
+ "products": [
+  {"product": "php", "supported_from": "8.2", "note": "PHP 8.1 and older no longer receive security fixes (php.net supported versions)"},
+  {"product": "iis", "supported_from": "10.0", "note": "IIS 8.5 and older ship with Windows Server releases past end of extended support"},
+  {"product": "apache_http_server", "supported_from": "2.4", "note": "Apache HTTP Server 2.2 reached end of life in 2018"},
+  {"product": "python", "supported_from": "3.10", "note": "Python 3.9 and older are past end of life"}
+ ]
+}

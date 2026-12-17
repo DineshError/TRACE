@@ -81,7 +81,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
     lap("cve")
     third = thirdparty.discover(obs, [a["host"] for a in assets], scope.seed_domains)
     lap("third_parties")
-    exps = risk.exposures(assets, apis, third, obs)
+    exps = risk.exposures(assets, apis, third, obs, techs)
     scored = risk.score(exps, cves, assets, scope, obs)
     G = risk.attack_graph(scored, assets, third, scope, obs)
     top = risk.paths(G, limit=25)

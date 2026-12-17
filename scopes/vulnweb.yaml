@@ -1,0 +1,29 @@
+# Live scan of the Acunetix / Invicti public test sites (vulnweb.com).
+# Invicti lists these as test websites designed for safe scanner testing:
+#   https://docs.invicti.com/appsec/authorized-target-scanning-policy
+# Keep scans light: one scan at a time, default pacing, no repeated runs in a loop.
+organisation: Acunetix test sites (vulnweb.com)
+seed_domains:
+  - vulnweb.com
+keywords: [vulnweb]
+authorisation:
+  type: public_test_site
+  reference: https://docs.invicti.com/appsec/authorized-target-scanning-policy
+inventory:
+  - www.vulnweb.com
+  - testphp.vulnweb.com
+  - testasp.vulnweb.com
+  - testaspnet.vulnweb.com
+  - testhtml5.vulnweb.com
+  - rest.vulnweb.com
+active_checks:
+  enabled: true          # only the safe GET probes in trace_easm/collectors/live.py
+  allow_apexes: [vulnweb.com]
+crown_jewels:
+  - id: acuart_db
+    name: Acuart shop database
+    serves_via: [testphp.vulnweb.com, rest.vulnweb.com]
+    leak_markers: []
+business_tags:
+  testphp.vulnweb.com: payments
+  rest.vulnweb.com: customer_data

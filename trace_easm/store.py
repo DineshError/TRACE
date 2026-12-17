@@ -48,10 +48,36 @@ def get_scan(scan_id: str) -> dict | None:
     return json.loads(r["result"]) if r else None
 
 
-def clear() -> None:
+def clear(lab_only: bool = True) -> None:
+    """Reset the demo. By default only the lab replays are removed, so live
+    scans (and their feedback) survive a demo reset."""
     with _conn() as c:
-        c.execute("DELETE FROM scans")
-        c.execute("DELETE FROM feedback")
+        if lab_only:
+            c.execute("DELETE FROM scans WHERE mode='lab'")
+            c.execute("DELETE FROM feedback WHERE scan_id LIKE 'lab_%'")
+        else:
+            c.execute("DELETE FROM scans")
+            c.execute("DELETE FROM feedback")
+
+
+def next_live_id() -> str:
+    """live_1, live_2 ... never reuses an id, even after a reset."""
+    with _conn() as c:
+        ids = [r["id"] for r in c.execute("SELECT id FROM scans WHERE id LIKE 'live_%'").fetchall()]
+    nums = [int(i.split("_")[1]) for i in ids if i.split("_")[1].isdigit()]
+    return f"live_{max(nums, default=0) + 1}"
+
+
+def previous_live(seed_domains: list[str]) -> dict | None:
+    """Most recent live scan of the same domain, so change detection compares
+    like with like (never a live scan against the lab)."""
+    with _conn() as c:
+        rows = c.execute("SELECT result FROM scans WHERE mode='live' ORDER BY created_at DESC, id DESC").fetchall()
+    for r in rows:
+        res = json.loads(r["result"])
+        if sorted(res.get("seed_domains") or []) == sorted(seed_domains):
+            return res
+    return None
 
 
 def add_feedback(scan_id: str, target: str, label: str, note: str = "") -> dict:

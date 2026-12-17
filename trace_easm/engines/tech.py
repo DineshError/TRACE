@@ -8,10 +8,12 @@ from ..models import ev
 CPE = {"nginx": "f5:nginx", "apache_http_server": "apache:http_server", "werkzeug": "palletsprojects:werkzeug",
        "tomcat": "apache:tomcat", "grafana": "grafana:grafana", "wordpress": "wordpress:wordpress", "jquery": "jquery:jquery",
        "openssh": "openbsd:openssh", "express": "expressjs:express", "spring_framework": "vmware:spring_framework",
-       "python": "python:python"}
+       "python": "python:python", "php": "php:php", "iis": "microsoft:internet_information_services",
+       "aspnet": "microsoft:asp.net"}
 NAMES = {"nginx": "nginx", "apache_http_server": "Apache HTTP Server", "werkzeug": "Werkzeug", "tomcat": "Apache Tomcat",
          "grafana": "Grafana", "wordpress": "WordPress", "jquery": "jQuery", "openssh": "OpenSSH", "express": "Express",
-         "spring_framework": "Spring Framework", "python": "Python", "cloudedge": "CloudEdge CDN"}
+         "spring_framework": "Spring Framework", "python": "Python", "cloudedge": "CloudEdge CDN",
+         "php": "PHP", "iis": "Microsoft IIS", "aspnet": "ASP.NET"}
 
 # (source, regex, product, version group, distro group, confidence)
 HEADER_RULES = [
@@ -20,6 +22,10 @@ HEADER_RULES = [
     ("Server", r"Werkzeug/(\d+\.\d+\.\d+)", "werkzeug", 1, None, 0.95),
     ("Server", r"Python/(\d+\.\d+\.\d+)", "python", 1, None, 0.9),
     ("Server", r"Apache-Coyote", "tomcat", None, None, 0.7),
+    ("Server", r"Microsoft-IIS/(\d+\.\d+)", "iis", 1, None, 0.95),
+    ("X-Powered-By", r"PHP/(\d+\.\d+\.\d+)", "php", 1, None, 0.95),
+    ("X-Powered-By", r"ASP\.NET", "aspnet", None, None, 0.85),
+    ("X-AspNet-Version", r"(\d+\.\d+\.\d+)", "aspnet", 1, None, 0.95),
     ("Server", r"CloudEdge", "cloudedge", None, None, 0.9),
     ("X-Grafana-Version", r"(\d+\.\d+\.\d+)", "grafana", 1, None, 0.95),
     ("X-Powered-By", r"Express", "express", None, None, 0.85),
@@ -48,7 +54,8 @@ def detect(host: str, obs: dict) -> list[dict]:
                           "evidence": (cur["evidence"] if cur else []) + [evidence]}
 
     for hdr, rx, prod, vg, dg, conf in HEADER_RULES:
-        val = (http.get("headers") or {}).get(hdr)
+        hdrs = {k.lower(): v for k, v in (http.get("headers") or {}).items()}
+        val = hdrs.get(hdr.lower())
         if not val:
             continue
         m = re.search(rx, val)

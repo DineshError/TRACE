@@ -186,11 +186,28 @@ def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> di
         if h in scope.inventory:
             y[i] = 1
     sw = np.abs(p_weak - 0.5) * 2 + 0.05
-    if len(set(y)) < 2:
-        y[np.argmin(p_weak)] = 0
+    Xt, yt, wt = X, y, sw
+    if (y == 0).sum() < 3:
+        # Too few negatives to learn from (common on small live scopes). Add
+        # pseudo-negatives: profiles of an unrelated domain that shares no
+        # ownership signal, the same idea as sampling random CT domains.
+        rng = np.random.default_rng(7)
+        neg = []
+        for _ in range(12):
+            f = {k: 0.0 for k in FEATURES}
+            f["analytics_match"] = float(rng.choice([0, -1]))
+            f["registrant_match"] = float(rng.choice([0, -1]))
+            f["ns_match"] = float(rng.choice([0, -1]))
+            f["shared_asn"] = float(rng.random() < 0.2)
+            f["page_similarity"] = round(float(rng.uniform(0, 0.25)), 3)
+            f["name_similarity"] = round(float(rng.uniform(0, 0.35)), 3)
+            neg.append([f[k] for k in FEATURES])
+        Xt = np.vstack([X, np.array(neg)])
+        yt = np.concatenate([y, np.zeros(len(neg), dtype=int)])
+        wt = np.concatenate([sw, np.full(len(neg), 0.8)])
     with warnings.catch_warnings():  # newer SciPy warns about an option older scikit-learn passes
         warnings.simplefilter("ignore")
-        clf = LogisticRegression(C=1.0, max_iter=2000).fit(X, y, sample_weight=sw)
+        clf = LogisticRegression(C=1.0, max_iter=2000).fit(Xt, yt, sample_weight=wt)
     p_raw = clf.predict_proba(X)[:, 1]
     cal = load_calibrator() if calibrated else None
     p_cal = calibrate(p_raw, cal)

@@ -23,7 +23,8 @@ body{margin:0;background:var(--bg);background-attachment:fixed;color:var(--ink);
 h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px} .mono{font-family:var(--mono);font-size:.9em}
 ::selection{background:rgba(46,230,166,.3)}
-#bgfx{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.75}
+#bgfx{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.9}
+#bgglobe{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.82}
 .scanline{position:fixed;left:0;right:0;top:-30%;height:30%;z-index:0;pointer-events:none;background:linear-gradient(180deg,transparent,rgba(46,230,166,.025) 70%,rgba(46,230,166,.07) 99%,transparent);animation:sweep 9s linear infinite}
 @keyframes sweep{to{top:110%}}
 .vignette{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55))}
@@ -35,7 +36,7 @@ h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button,select{font:inher
 </style>
 </head>
 <body>
-<canvas id="bgfx" aria-hidden="true"></canvas><div class="scanline" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div>
+<canvas id="bgfx" aria-hidden="true"></canvas><canvas id="bgglobe" aria-hidden="true"></canvas><div class="vignette" aria-hidden="true"></div>
 
 <style>
 .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
@@ -99,7 +100,7 @@ main{padding:22px 28px 56px;max-width:1480px}
 .view[hidden]{display:none}
 .vh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px 16px;margin-bottom:16px}
 .vh p{margin:0;color:var(--muted);max-width:80ch}
-.card{background:linear-gradient(180deg,rgba(9,28,22,.8),rgba(5,18,14,.86));border:1px solid var(--line);border-radius:14px;padding:18px}
+.card{background:linear-gradient(180deg,rgba(9,28,22,.66),rgba(5,18,14,.74));border:1px solid var(--line);border-radius:14px;padding:18px}
 .card h3{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .card h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--dim)}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid transparent;white-space:nowrap;line-height:1.6}
@@ -136,6 +137,14 @@ tbody tr:last-child td{border-bottom:0}
 
 <section id="overview" class="view">
 <style>
+.herowrap{display:block;margin:-4px 0 10px}
+.hero{min-height:270px;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:8px 0 26px;max-width:620px}
+.hero .eyebrow{margin:0;font-family:var(--mono);font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--cyan)}
+.hero h2{font-size:40px;line-height:1.1;letter-spacing:-.01em;text-shadow:0 0 30px rgba(46,230,166,.25)}
+.hero .sub{margin:0;color:var(--muted);font-size:16px}.hero .sub b{color:var(--ink);font-weight:600}
+.hstats{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.hs{display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;background:rgba(5,22,17,.6);border:1px solid var(--line2);font-size:13px;color:var(--muted)}
+.hs b{font-family:var(--mono);color:var(--ink)}
 .ov1{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px;margin-bottom:16px}
 @media(max-width:1100px){.ov1{grid-template-columns:1fr}}
 .gauge{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
@@ -175,6 +184,14 @@ tbody tr:last-child td{border-bottom:0}
 .feed li{padding:9px 0;border-top:1px solid var(--line);font-size:13px;display:grid;grid-template-columns:70px 1fr;gap:10px}
 .feed li:first-child{border-top:0}
 </style>
+<div class="herowrap">
+<div class="hero">
+  <p class="eyebrow">External attack surface · <span id="herolive">live</span></p>
+  <h2>Attack Surface Command Center</h2>
+  <p class="sub">Real-time discovery, CVE verification and supply-chain risk for <b id="heroorg"></b></p>
+  <div class="hstats" id="hstats"></div>
+</div>
+</div>
 <div class="ov1">
   <div class="card gauge"><h3 style="align-self:stretch">Modelled risk to crown jewels</h3>
     <svg viewBox="0 0 240 150" role="img" aria-label="Risk gauge" id="gauge"></svg>
@@ -395,7 +412,7 @@ details.cve[open] summary{border-bottom:1px solid var(--line)}
 var $=function(s){return document.querySelector(s)},$$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function pct(n){return Math.round(n*100)+'%'}
-var APEX='.acme-lab.example';function short(h){return String(h).replace(APEX,'')}
+var APEX='.acme-lab.example';function short(h){h=String(h);return h.slice(-APEX.length)===APEX&&h.length>APEX.length?h.slice(0,-APEX.length):h}
 var API=true,R=null,BM=null,SCANS=[],STATIC_BASE='snapshot/',termTimer=null,pollTimer=null;
 var RM=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -467,6 +484,8 @@ function drawGauge(v){var cx=120,cy=122,r=92,L=Math.PI*r;var col=v>=.66?'#FB5A72
   countUp($('#gval'),Math.round(v*100),'%');
   $('#gaugenote').textContent=R.summary.attack_paths+' attack paths reach the '+((R.jewels[0]||{}).name||'crown jewel').toLowerCase()+'.'}
 function renderOverview(){var s=R.summary;drawGauge(s.jewel_risk);
+  $('#heroorg').textContent=R.organisation+' ('+R.seed_domains.join(', ')+')';$('#herolive').textContent=API?'live':'saved snapshot';
+  $('#hstats').innerHTML=[['<span class="dot" style="width:7px;height:7px"></span>Hosts monitored',s.assets],['Attack paths',s.attack_paths],['Vendors mapped',s.third_parties],['Scan time',s.duration_s+' s']].map(function(h){return '<span class="hs">'+h[0]+' <b>'+h[1]+'</b></span>'}).join('');
   var K=[['Assets',s.assets,s.predicted_hosts+' found by prediction','var(--cyan)'],['Shadow assets',s.shadow_assets,'not in the inventory','var(--violet)'],
     ['Non-production',s.non_production,'reachable from the internet','var(--orange)'],['APIs',s.apis,s.shadow_apis+' shadow','var(--cyan)'],
     ['Third parties',s.third_parties,(R.takeovers.length||0)+' takeover path'+(R.takeovers.length===1?'':'s'),'var(--amber)'],
@@ -679,7 +698,7 @@ $$('.nav button').forEach(function(b){b.addEventListener('click',function(){show
 window.addEventListener('hashchange',function(){show(location.hash.slice(1))});
 setInterval(function(){$('#clock').textContent=new Date().toISOString().slice(11,19)+' UTC'},1000);
 function setLive(){var d=$('#livedot');d.classList.toggle('static',!API);$('#livetxt').textContent=API?'Live · API connected':'Static demo · saved output'}
-function renderAll(){hl=null;applied={};
+function renderAll(){hl=null;applied={};APEX='.'+((R.seed_domains||[])[0]||'acme-lab.example');
   $('#orgname').textContent=R.organisation+' · '+R.seed_domains.join(', ');$('#modechip').textContent=R.mode==='lab'?'Lab replay':'Live scan';
   $('#scanid').textContent=R.scan_id;$('#observed').textContent=R.observed_at.replace('T',' ').replace('Z',' UTC');
   $('#n-assets').textContent=R.assets.length;$('#n-apis').textContent=R.apis.length;$('#n-cves').textContent=R.summary.cve_flagged;$('#n-vendors').textContent=R.third_parties.length;
@@ -698,30 +717,60 @@ function runStages(){$('#stages').innerHTML=STAGES.map(function(s){return '<div 
 $('#nextscan').addEventListener('click',function(){var b=this;b.disabled=true;
   Promise.all([postJSON('api/scans',{mode:'lab',step:2}),runStages()]).then(function(){$('#overlay').hidden=true;return boot('lab_scan_2')}).then(function(){show('overview');toast('Scan 2 complete. '+(R.changes||[]).length+' changes detected.')})
   .catch(function(e){$('#overlay').hidden=true;b.disabled=false;toast('Scan failed: '+e.message)})});
-$('#resetdemo').addEventListener('click',function(){runStages().then(function(){return postJSON('api/demo/reset',{})}).then(function(){$('#overlay').hidden=true;return boot('lab_scan_1')}).then(function(){toast('Demo reset to scan 1.')}).catch(function(){$('#overlay').hidden=true})});
+$('#resetdemo').addEventListener('click',function(){runStages().then(function(){return postJSON('api/demo/reset',{})}).then(function(){$('#overlay').hidden=true;var cur=$('#scansel').value||'';return boot(cur.indexOf('live_')===0?cur:'lab_scan_1')}).then(function(){toast('Demo reset to scan 1.')}).catch(function(){$('#overlay').hidden=true})});
 var toastAct=null;function toast(msg,act){$('#toasttxt').textContent=msg;toastAct=act||null;$('#toastbtn').hidden=!act;$('#toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(function(){$('#toast').hidden=true},act?15000:5000)}
 $('#toastbtn').addEventListener('click',function(){$('#toast').hidden=true;if(toastAct)toastAct()});
 function startPoll(){clearInterval(pollTimer);if(!API)return;pollTimer=setInterval(function(){getJSON('api/scans').then(function(s){
   if(s.length!==SCANS.length){var last=s[s.length-1];SCANS=s;toast('New scan available: '+(last.label||last.id),function(){boot(last.id)})}}).catch(function(){API=false;setLive()})},20000)}
 boot();
 
-/* ---------- live background: drifting network with data packets ---------- */
-(function(){var c=document.getElementById('bgfx'),x=c.getContext('2d'),W,H,N=[],P=[],dpr=Math.min(window.devicePixelRatio||1,2),run=true;
+/* ---------- live background: rotating dotted globe with a linked attack network ---------- */
+(function(){var c=document.getElementById('bgglobe'),x=c.getContext('2d'),W,H,R,CX,CY,dpr=Math.min(window.devicePixelRatio||1,2),run=true,last=0,rot=-1.25,TILT=0.36,ct=Math.cos(TILT),st=Math.sin(TILT);
+  /* land mask: 360 x 180 cells of 1 degree, row 0 at the north pole (Natural Earth 110m land, public domain); Antarctica skipped */
+  var M=atob("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADg/wEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADA/v8/AOD//z8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD+///D/////5//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPAH/j/+//////8PAAAAgB0AAHgAAAAAAH8AAAAAAAAAAAAAAAAAAAAAAAAAAOD//wP8//////8BAACAfx4AAAAAAAAAAP4AAAAAAAAAAAAAAAAAAAAAAAA4+I73//n///////8AAAAAfwAAAAAAAAAAAAAfAAAAAAAAAAAAAAAAAAAAAOAQACDwP4D///////8BAAAAPAQAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAADzAgPP5H8D//////38AAAAAAAAAAAAA4AEAAAD+DwAAAAAAAAAAAAAAAAAAAIC/g7PfBwAA/v////8AAAAAAAAAAADgBwAAwP//PwAA4B8AAAAAAAAAAAAAAAAMAAB8AgAA+P////8AAAAAAAAAAABwAAAA/P//AwAAAAAAAAAAAAAAAAAAAP8Ahvc5OwAA8P///38AAAAAAAAAAAAcAADg////34cHAAcAAAAAAAAAAAAAgN9/xzf8RwAA4P///z8AAAAAAAAAAAAPAB7g//////8fgD8AAAAAAQAAAAAAAO//B3f8/wsA4P///z8AAAAAAAAAAAAPAG////////8f2f8HAAAAAAD4HwAAAAD4H/D4/38A4P///xMAAAAAAPAHAAAAgN//////////////DwAAAAD+///h/4//H+/Bg/8BwP7//w8AAAAAwP8fAAAAj9///////////////88/A+D///////8DB8TPB/4AAP///wAAAAAA8P//AwDjf77/////////////////DwD////////////vh/kPwP//BwAAAAAA/P//H/P//5//////////////////34H8////////////Afw/gP//AQAQAAAA/v8fH////+///////////////////vD///////////9fAPwYgP8PAOA/AAAA/+N/8P//////////////////////QID4///////////Pw/0DAP8HAMAfAACA//F//v////////////////////8/AAP4///////////BBPAHAP4HAAAAAADg//z///////////////////////9/AID///////////8AQ4ABAPwBAAAAAAD8P/7///////////////////////9fAMD//////////z8AwA8AAPgBAAAAAAD+H/7/////////////////////Of8BAID///z//////z8AwD8AAMABAAAAAAD+P/z///////////////////9/wH8AAAD8MwD//////x8AwH8MAAAAAAAAAAD+P2D///////////////////95cAAAAACAAwD8/////38AwP8eAAAAAAAAgAGcH/D//////////////////wEAOAAAAADADgDA/////38AgP8/AAAAAAAAwANAH/T//////////////////wAAfgAAAAAwAAAA//////8PgP8/AAAAAAAAwAFwD/7/////////////////PwAAfwAAAAAGAAAA//////8/wP//AAAAAAAAwAOwA/7/////////////////DwCAPwAAAIAAAAAA/v//////8///BwAAAAAAOAcgcP//////////////////HwAAHwAAAAAAAACA+P//////4///DwAAAAAAOA74/////////////////////wUADwAAAAAAAAAA8P//////4///DwAAAAAAGD///////////////////////wUAAwAAAAAAAAAA8P//////7///FwAAAAAAAB///////////////////////wUAAgAAAAAAAAAA0P//////////DAAAAAAAgOH//////////////////////w0AAAAAAAAAAAAAYP////////8xLAAAAAAAAPz//////////////////////wwAAAAAAAAAAAAAAP7//////38HfgAAAAAAgP///////////////////////wQAAAAAAAAAAAAAAP3///////8HUAAAAAAAAP7/////////////////////fwQAAAAAAAAAAAAAAP////////+XAAAAAAAAAPz///93/D/+////////////PwwAAAAAAAAAAAAAAP////////9/AAAAAAAAAPj//f9j/g/+////////////HwAAAAAAAAAAAAAAAP////////8MAAAAAAAAAPj/+P8B/Mf/////////////DwQAAAAAAAAAAAAAAP///////z8AAAAAAAAAcPzH8/8A8I//////////////Bx4AAAAAAAAAAAAAAP///////x8AAAAAAAAA+H+Aw/8AwA/+//////////9/AA8AAAAAAAAAAAAAAP///////x8AAAAAAAAA+D8Aj//w4R/8//////////8/AAAAAAAAAAAAAAAAAP///////wMAAAAAAAAA+B8wuE/+/z/+/////////98fAAMAAAAAAAAAAAAAAP///////wMAAAAAAAAA+A8wEMf//x/+/////////0cOAAMAAAAAAAAAAAAAAP7//////wEAAAAAAAAA+A8AAM7//x/8/////////wMOAAEAAAAAAAAAAAAAAP7//////wAAAAAAAAAA+AcABob//z/8/////////zccwAEAAAAAAAAAAAAAAPz//////wAAAAAAAAAAQOB/AAQ2/////////////x8c8AEAAAAAAAAAAAAAAPj//////wAAAAAAAAAAQPx/AAAA/////////////w8Y/gEAAAAAAAAAAAAAAPD/////fwAAAAAAAAAA4P8/AAAA/////////////w+EGwAAAAAAAAAAAAAAAMD/////HwAAAAAAAAAA8P9/AACA/////////////x/AAwAAAAAAAAAAAAAAAID/////DwAAAAAAAAAA+P//BwaA/////////////x/AAAAAAAAAAAAAAAAAAID9////BwAAAAAAAAAA/P//D3+E/////////////z9AAAAAAAAAAAAAAAAAAAD5////BwAAAAAAAAAA/P//f////////////////x8AAAAAAAAAAAAAAAAAAADy/x8GBgAAAAAAAAAA/P/////v/8///////////z8AAAAAAAAAAAAAAAAAAAD0/w8ABgAAAAAAAAAA/v////+//4///////////z8AAAAAAAAAAAAAAAAAAADu/wcADgAAAAAAAACA//////8f/x/+/////////x8AAAAAAAAAAAAAAAAAAACI/wcALAAAAAAAAADA//////8//z/g/////////w8AAAAAAAAAAAAAAAAAAACQ/wcACAAAAAAAAADg//////9//r+A/////////wcAAAAAAAAAAAAAAAAAAAAQ/wMAAAAAAAAAAADg//////9//n8cgP///////ycAAAAAAAAAAAAAAAAAAAAA/gMAAAAAAAAAAADw////////+P9/AP///////xEAAAAAAAAAAAAAAAAAAAAA/AMAHQAAAAAAAADw////////+P//APz/f///fxAAAAAAAAAAAAAAAAAAAAAA+AcAYAAAAAAAAAD4////////+f9/APz/B///BgAAAAAAAAAAAAAAAAAAAAAA/AccgAEAAAAAAADw////////8f9/AOD/B/5/AAAAAAAAAAAAAAAAAQAAAAAA+A8eADgAAAAAAADw////////4f8/AOD/Afw/BgAAAAAAAAAAAAAAAAAAAAAA8J8PAPwCAAAAAADw////////4/8fAOD/APw/AgAAAAAAAAAAAAAAAAAAAAAAgP8PAAAAAAAAAADw////////x/8HAOB/APx/ADAAAAAAAAAAAAAAAAAAAAAAAP4PAAAAAAAAAAD4////////h/8BAOA/APz/ADAAAAAAAAAAAAAAAAAAAAAAAID/AAAAAAAAAAD4////////j/8AAMAPAMD/ATAAAAAAAAAAAAAAAAAAAAAAAAD/AQAAAAAAAAD4////////nx8AAMAPAMD/ATAAAAAAAAAAAAAAAAAAAAAAAAD8AAAAAAAAAAD4////////vwcAAIAPAMD/AcAAAAAAAAAAAAAAAAAAAAAAAADgAQAAAAAAAAD4////////fwAAAIAPAMD8AQABAAAAAAAAAAAAAAAAAAAAAADAAAgAAAAAAADw////////f2AAAAAPAID4AUACAAAAAAAAAAAAAAAAAAAAAADAAe9TAAAAAADg/////////34AAAAPAEBwAAgAAAAAAAAAAAAAAAAAAAAAAAAAE+9/AAAAAADA/////////38AAAAXAEAgAAQCAAAAAAAAAAAAAAAAAAAAAAAAz///AAAAAACA/////////z8AAAASAMAAAIACAAAAAAAAAAAAAAAAAAAAAAAAyP//AQAAAACA/////////z8AAAAwAIAAAEAHAAAAAAAAAAAAAAAAAAAAAAAAgP//AwAAAAAA/v///////x8AAAAwAAADAAMBAAAAAAAAAAAAAAAAAAAAAAAAwP//fwAAAAAA/A/+/////x8AAAAAAAAHAAcAAAAAAAAAAAAAAAAAAAAAAAAAgP///wAAAAAAEAD8/////w8AAAAAADAGwAcAAAAAAAAAAAAAAAAAAAAAAAAAgP///wEAAAAAAADA/////wcAAAAAAGAG4AEAAAAAAAAAAAAAAAAAAAAAAAAA4P///wEAAAAAAADA/////wMAAAAAAMAM+AMAAAAAAAAAAAAAAAAAAAAAAAAA4P///wMAAAAAAADg/////wEAAAAAAIAL/gMQAAAAAAAAAAAAAAAAAAAAAAAA8P///wMAAAAAAADg////fwAAAAAAAIAH/vMQAAAAAAAAAAAAAAAAAAAAAAAA8P///wcAAAAAAADg////PwAAAAAAAAAP/gMAAQAAAAAAAAAAAAAAAAAAAAAA+P///38AAAAAAADg////PwAAAAAAAAAO/DmAAwAAAAAAAAAAAAAAAAAAAAAA+P///38BAAAAAADA////HwAAAAAAAAA+/DkA8gAAAAAAAAAAAAAAAAAAAAAA8P////8fAAAAAACA////DwAAAAAAAAA8wChE/gcAAAAAAAAAAAAAAAAAAAAA+P////8/AAAAAACA////BwAAAAAAAAA4AEAA8B8AAAAAAAAAAAAAAAAAAAAA+P//////AQAAAAAA////BwAAAAAAAAAwAEAAxD8NAAAAAAAAAAAAAAAAAAAA+P//////AQAAAAAA////BwAAAAAAAADAAQAAxP+AAAAAAAAAAAAAAAAAAAAA8P//////AQAAAAAA/v//BwAAAAAAAACAHwAAwH8ABAAAAAAAAAAAAAAAAAAA4P//////AQAAAAAA/v//BwAAAAAAAAAAQFYEAMcAAAAAAAAAAAAAAAAAAAAA4P//////AAAAAAAA/v//DwAAAAAAAAAAAAgBAIABMAAAAAAAAAAAAAAAAAAAwP//////AAAAAAAA/v//DwAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAgP////9/AAAAAAAA/P//DwAAAAAAAAAAAAAAAQQAAAAAAAAAAAAAAAAAAAAAgP////8/AAAAAAAA/v//HyAAAAAAAAAAAACAHwQAAAAAAAAAAAAAAAAAAAAAAP////8fAAAAAAAA/v//HyAAAAAAAAAAAADADwwAAAAAAAAAAAAAAAAAAAAAAP////8fAAAAAAAA////HzAAAAAAAAAAAADsDxwAAAAAAAAAAAAAAAAAAAAAAP7///8fAAAAAAAA////DzgAAAAAAAAAAAD/DxwAAAAAAAAAAAAAAAAAAAAAAPj///8fAAAAAAAA////Dz8AAAAAAAAAAAD/Pz4AAAiAAAAAAAAAAAAAAAAAAOD///8fAAAAAAAA////Ax8AAAAAAAAAAMD//z4AAABAAAAAAAAAAAAAAAAAAMD///8PAAAAAAAA////AB8AAAAAAAAAAMD//z8AAAAAAAAAAAAAAAAAAAAAAMD///8PAAAAAAAA/v9/AB8AAAAAAAAAAOD//38AAAAAAAAAAAAAAAAAAAAAAMD///8PAAAAAAAA/v9/AB8AAAAAAAAAAPz///8BAAEAAAAAAAAAAAAAAAAAAMD///8HAAAAAAAA/P9/gA8AAAAAAAAAgP////8BAAIAAAAAAAAAAAAAAAAAAMD///8DAAAAAAAA/P//gA8AAAAAAAAAwP////8DAAAAAAAAAAAAAAAAAAAAAMD//38AAAAAAAAA/P9/AA8AAAAAAAAAwP////8HAAAAAAAAAAAAAAAAAAAAAOD//x8AAAAAAAAA+P9/AAcAAAAAAAAA4P////8PAAAAAAAAAAAAAAAAAAAAAOD//w8AAAAAAAAA+P8fAAIAAAAAAAAAwP////8fAAAAAAAAAAAAAAAAAAAAAOD//wcAAAAAAAAA+P8fAAAAAAAAAAAA4P////8fAAAAAAAAAAAAAAAAAAAAAOD//wcAAAAAAAAA+P8fAAAAAAAAAAAAwP////8fAAAAAAAAAAAAAAAAAAAAAOD//wcAAAAAAAAA8P8PAAAAAAAAAAAAgP////8/AAAAAAAAAAAAAAAAAAAAAOD//wMAAAAAAAAA4P8HAAAAAAAAAAAAgP////8fAAAAAAAAAAAAAAAAAAAAAPD//wMAAAAAAAAA4P8HAAAAAAAAAAAAgP////8fAAAAAAAAAAAAAAAAAAAAAPD//wEAAAAAAAAAwP8DAAAAAAAAAAAAAP////8fAAAAAAAAAAAAAAAAAAAAAOD//wAAAAAAAAAAwP8BAAAAAAAAAAAAAP8D/P8PAAAAAAAAAAAAAAAAAAAAAPD/fwAAAAAAAAAAwH8AAAAAAAAAAAAAgP8A2P8HAAAAAAAAAAAAAAAAAAAAAPD/OwAAAAAAAAAAgAEAAAAAAAAAAAAAAAcA6P8HAAAAAAAAAAAAAAAAAAAAAPj/BwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwP8DAAACAAAAAAAAAAAAAAAAAPj/BwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8DAAAEAAAAAAAAAAAAAAAAAPz/BwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8DAAAIAAAAAAAAAAAAAAAAAPj/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGgAAAA4AAAAAAAAAAAAAAAAAPg/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAAPw/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAPwHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAAALAAAAAAAAAAAAAAAAAPwfAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAIADAAAAAAAAAAAAAAAAAPgHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAMABAAAAAAAAAAAAAAAAAPwHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAAAAAP4BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHgAAAAAAAAAAAAAAAAAAP4BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAP4DAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8AAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH4AAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAIAfAAAAAAAeeADADwAAAAAAAAAAAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAAAPD/AADA/////////z8AAAAAAAAAAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAAgP///wH4//////////8DAAAAAAAAAAAAAAAAAAAAADAfAAAAAAAAAAAAAADw8////wP+////////////AwAAAAAAAAAAAAAAAAAAAHA/AAAAAAAAAAA8//P//////+D/////////////HwAAAAAAAAAAAAAAAAAAAP5+AAAAAAAA5v////////////D//////////////38AAAAAAAAAAAAAAAAAAAB+AAAAAACA/////////////////////////////38AAAAAAAAAYAYA4ON/OPh/AAAAAADw/////////////////////////////x8AAAAAAADwv/EXgP////8fAAAAAADw/////////////////////////////wMAAAAAAPz///////////8HAAAAAAD+/////////////////////////////wAAAAAAAPz//////////z8AAAAAAP///////////////////////////////wAAAADA/////////////wEAAAAA8P///////////////////////////////wAAAACH////////////PwAAAPgA/////////////////////////////////wcAAAAcgP//////////fwAAAP4BwP//////////////////////////////HwAAAAAAAP7//////////wf8wD8AwP//////////////////////////////DwAAAAAA/v////////////8HAAD4////////////////////////////////HwAAAAAA+P//////////////4f///////////////////////////////////wAAAAAA/P///////////////////////////////////////////////////x8A3x8AAP7///////////////////////////////////////////////////8/////f///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////"),LAND=[];
+  for(var r=0;r<148;r++)for(var k=0;k<360;k++){var i=r*360+k;if(M.charCodeAt(i>>3)&(1<<(i&7))){var la=(89.5-r)*Math.PI/180,lo=(-179.5+k)*Math.PI/180;LAND.push([Math.cos(la)*Math.sin(lo),Math.sin(la),Math.cos(la)*Math.cos(lo)])}}
+  function v(lat,lon,rad){lat*=Math.PI/180;lon*=Math.PI/180;return [rad*Math.cos(lat)*Math.sin(lon),rad*Math.sin(lat),rad*Math.cos(lat)*Math.cos(lon)]}
+  /* hubs: Mumbai (red: the bank), Delhi, Singapore, London, New York, San Francisco, Tokyo, Sydney, Dubai, Sao Paulo, Frankfurt, Lagos */
+  var CITIES=[[19.1,72.9],[28.6,77.2],[1.35,103.8],[51.5,-0.1],[40.7,-74],[37.8,-122.4],[35.7,139.7],[-33.9,151.2],[25.2,55.3],[-23.5,-46.6],[50.1,8.7],[6.5,3.4]].map(function(a){return v(a[0],a[1],1)});
+  var ARCS=[[3,0],[4,0],[2,1],[8,0],[10,8],[4,3],[5,4],[6,2],[7,6],[9,4],[11,10],[5,1]];
+  var NET=[[62,-150],[70,-40],[55,60],[60,130],[30,-170],[20,-95],[15,-20],[10,40],[5,160],[-25,-100],[-35,-15],[-30,75],[-45,140],[-60,-60],[-55,30],[40,175]].map(function(a,i){return v(a[0],a[1],1.2+(i%3)*.06)});
+  var LINKS=[];NET.forEach(function(a,i){var d=NET.map(function(b,j){return [j,(a[0]-b[0])*(a[0]-b[0])+(a[1]-b[1])*(a[1]-b[1])+(a[2]-b[2])*(a[2]-b[2])]}).sort(function(p,q){return p[1]-q[1]});
+    for(var t=1;t<=3;t++){var j=d[t][0];if(!LINKS.some(function(l){return (l[0]===i&&l[1]===j)||(l[0]===j&&l[1]===i)}))LINKS.push([i,j])}});
+  var STARS=[],PK=[];
   function size(){W=c.clientWidth;H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);
-    var n=Math.round(Math.min(110,W*H/17000));N=[];for(var i=0;i<n;i++)N.push({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25,r:Math.random()*1.6+.6,hot:Math.random()<.06})}
-  function frame(){x.clearRect(0,0,W,H);var D=150,i,j,a,b,dx,dy,d;
-    for(i=0;i<N.length;i++){a=N[i];a.x+=a.vx;a.y+=a.vy;if(a.x<0||a.x>W)a.vx*=-1;if(a.y<0||a.y>H)a.vy*=-1}
-    for(i=0;i<N.length;i++)for(j=i+1;j<N.length;j++){a=N[i];b=N[j];dx=a.x-b.x;dy=a.y-b.y;d=dx*dx+dy*dy;
-      if(d<D*D){var o=(1-Math.sqrt(d)/D)*.34;x.strokeStyle='rgba(46,230,166,'+o+')';x.lineWidth=.7;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke();
-        if(P.length<14&&Math.random()<.0006)P.push({a:a,b:b,t:0,red:Math.random()<.18})}}
-    for(i=0;i<N.length;i++){a=N[i];x.fillStyle=a.hot?'rgba(251,90,114,.8)':'rgba(46,230,166,.7)';x.beginPath();x.arc(a.x,a.y,a.r,0,6.283);x.fill();
-      if(a.hot){x.strokeStyle='rgba(251,90,114,.25)';x.beginPath();x.arc(a.x,a.y,a.r+4+2*Math.sin(Date.now()/400),0,6.283);x.stroke()}}
-    for(i=P.length-1;i>=0;i--){var p=P[i];p.t+=.012;if(p.t>=1){P.splice(i,1);continue}
-      var px=p.a.x+(p.b.x-p.a.x)*p.t,py=p.a.y+(p.b.y-p.a.y)*p.t;x.fillStyle=p.red?'#FB5A72':'#9CFFDA';x.shadowColor=x.fillStyle;x.shadowBlur=10;x.beginPath();x.arc(px,py,1.8,0,6.283);x.fill();x.shadowBlur=0}
-    if(run&&!RM)requestAnimationFrame(frame)}
-  size();window.addEventListener('resize',size);
-  document.addEventListener('visibilitychange',function(){var was=run;run=!document.hidden;if(run&&!was&&!RM)requestAnimationFrame(frame)});
-  frame()})();
+    var wide=W>1000;R=wide?Math.min(W*.33,H*.47):Math.min(W*.46,H*.38);CX=wide?W*.6:W/2;CY=wide?H*.54:H*.42;
+    STARS=[];for(var s=0;s<0;s++)STARS.push([Math.random()*W,Math.random()*H,Math.random()*1.3+.2,Math.random()*6.283])}
+  function P(p){var cy=Math.cos(rot),sy=Math.sin(rot),X=p[0]*cy+p[2]*sy,Z=-p[0]*sy+p[2]*cy,Y=p[1]*ct-Z*st;return [CX+X*R,CY-Y*R,p[1]*st+Z*ct]}
+  function slerp(a,b,t){var d=Math.acos(Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2]))),s=Math.sin(d)||1,k1=Math.sin((1-t)*d)/s,k2=Math.sin(t*d)/s,h=1+.25*Math.sin(Math.PI*t)*Math.min(1,d);return [(a[0]*k1+b[0]*k2)*h,(a[1]*k1+b[1]*k2)*h,(a[2]*k1+b[2]*k2)*h]}
+  function dot(px,py,rad,col,blur){x.fillStyle=col;if(blur){x.shadowColor=col;x.shadowBlur=blur}x.beginPath();x.arc(px,py,rad,0,6.283);x.fill();x.shadowBlur=0}
+  function draw(ts){var now=ts/1000,i,q;x.clearRect(0,0,W,H);
+    for(i=0;i<STARS.length;i++){var sv=STARS[i];x.fillStyle='rgba(190,255,235,'+(.12+.33*(.5+.5*Math.sin(now*1.4+sv[3])))+')';x.fillRect(sv[0],sv[1],sv[2],sv[2])}
+    var g=x.createRadialGradient(CX,CY,R*.9,CX,CY,R*1.45);g.addColorStop(0,'rgba(46,230,166,.28)');g.addColorStop(.25,'rgba(34,211,238,.10)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.beginPath();x.arc(CX,CY,R*1.45,0,6.283);x.fill();
+    var b=x.createRadialGradient(CX-R*.4,CY-R*.45,R*.05,CX,CY,R);b.addColorStop(0,'rgba(22,95,82,.75)');b.addColorStop(.55,'rgba(6,40,34,.85)');b.addColorStop(1,'rgba(1,12,10,.95)');x.fillStyle=b;x.beginPath();x.arc(CX,CY,R,0,6.283);x.fill();
+    var NP=NET.map(P);
+    LINKS.forEach(function(l){var a=NP[l[0]],e=NP[l[1]];if(a[2]+e[2]>0)return;x.strokeStyle='rgba(46,230,166,.13)';x.lineWidth=.7;x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(e[0],e[1]);x.stroke()});
+    for(i=0;i<LAND.length;i++){q=P(LAND[i]);if(q[2]<-.02)continue;var z=Math.max(0,q[2]),sz=.9+1.1*z;x.fillStyle='rgba('+(70+60*z|0)+','+(215+40*z|0)+','+(190+30*z|0)+','+(.22+.75*z)+')';x.fillRect(q[0]-sz/2,q[1]-sz/2,sz,sz)}
+    var rim=x.createRadialGradient(CX,CY,R*.82,CX,CY,R);rim.addColorStop(0,'rgba(46,230,166,0)');rim.addColorStop(1,'rgba(46,230,166,.28)');x.fillStyle=rim;x.beginPath();x.arc(CX,CY,R,0,6.283);x.fill();
+    x.strokeStyle='rgba(120,255,215,.55)';x.lineWidth=1.3;x.beginPath();x.arc(CX,CY,R,0,6.283);x.stroke();
+    ARCS.forEach(function(a,ai){var A=CITIES[a[0]],B=CITIES[a[1]],red=ai%3===0;x.beginPath();var on=false;for(var t=0;t<=1.0001;t+=.03){var pq=P(slerp(A,B,t));if(pq[2]>-.08){on?x.lineTo(pq[0],pq[1]):x.moveTo(pq[0],pq[1]);on=true}else on=false}
+      x.strokeStyle=red?'rgba(251,90,114,.6)':'rgba(92,255,200,.5)';x.lineWidth=1.1;x.stroke();
+      var tt=(now*.16+ai*.173)%1,pk=P(slerp(A,B,tt));if(pk[2]>-.08)dot(pk[0],pk[1],2.3,red?'#FB5A72':'#C8FFEB',14)});
+    CITIES.forEach(function(cv,ci){q=P(cv);if(q[2]<0)return;var pu=(now*.6+ci*.21)%1,col=ci===0?'251,90,114':'92,255,200';
+      dot(q[0],q[1],2.7,'rgb('+col+')',16);x.strokeStyle='rgba('+col+','+(.7*(1-pu))+')';x.lineWidth=1.2;x.beginPath();x.arc(q[0],q[1],3+pu*12,0,6.283);x.stroke()});
+    LINKS.forEach(function(l){var a=NP[l[0]],e=NP[l[1]];if(a[2]+e[2]<=0)return;var gr=x.createLinearGradient(a[0],a[1],e[0],e[1]);gr.addColorStop(0,'rgba(46,230,166,.55)');gr.addColorStop(1,'rgba(34,211,238,.35)');x.strokeStyle=gr;x.lineWidth=1.2;x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(e[0],e[1]);x.stroke()});
+    NP.forEach(function(a){if(a[2]>0)dot(a[0],a[1],2.6,'rgba(170,255,225,.95)',10);else dot(a[0],a[1],1.6,'rgba(46,230,166,.35)')});
+    if(Math.random()<.05&&PK.length<8)PK.push({l:LINKS[Math.floor(Math.random()*LINKS.length)],t:0});
+    for(i=PK.length-1;i>=0;i--){var p=PK[i];p.t+=.025;if(p.t>=1){PK.splice(i,1);continue}var a1=NP[p.l[0]],b1=NP[p.l[1]];if(a1[2]+b1[2]>0)dot(a1[0]+(b1[0]-a1[0])*p.t,a1[1]+(b1[1]-a1[1])*p.t,1.9,'#EFFFF8',8)}}
+  function loop(ts){if(!run)return;if(ts-last>33){if(c.clientWidth!==W||c.clientHeight!==H)size();rot+=.0022;draw(ts);last=ts}requestAnimationFrame(loop)}
+  size();window.addEventListener('resize',function(){size();draw(performance.now())});
+  document.addEventListener('visibilitychange',function(){var was=run;run=!document.hidden;if(run&&!was&&!RM)requestAnimationFrame(loop)});
+  draw(0);if(!RM)requestAnimationFrame(loop)})();
+/* ---------- fixed background: twinkling stars ---------- */
+(function(){var c=document.getElementById('bgfx'),x=c.getContext('2d'),W,H,S=[],dpr=Math.min(window.devicePixelRatio||1,2),last=0;
+  function size(){W=c.clientWidth;H=c.clientHeight;c.width=W*dpr;c.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);S=[];for(var i=0;i<220;i++)S.push([Math.random()*W,Math.random()*H,Math.random()*1.3+.2,Math.random()*6.283,Math.random()<.08])}
+  function draw(t){x.clearRect(0,0,W,H);S.forEach(function(s){var a=.1+.35*(.5+.5*Math.sin(t/900+s[3]));x.fillStyle=s[4]?'rgba(251,90,114,'+a+')':'rgba(170,255,225,'+a+')';x.fillRect(s[0],s[1],s[2],s[2])})}
+  function loop(t){if(!document.hidden&&t-last>80){draw(t);last=t}requestAnimationFrame(loop)}
+  size();window.addEventListener('resize',function(){size();draw(0)});draw(0);if(!RM)requestAnimationFrame(loop)})();
 })();
 </script>
 </body>

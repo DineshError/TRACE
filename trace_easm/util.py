@@ -7,10 +7,16 @@ ENV_TOKENS = {"dev": "Development", "develop": "Development", "uat": "UAT", "sta
               "preprod": "UAT", "qa": "QA", "test": "Testing", "tst": "Testing", "sandbox": "Sandbox", "sbx": "Sandbox"}
 
 
+TWO_LEVEL = {"co.in", "net.in", "org.in", "gov.in", "ac.in", "co.uk", "org.uk", "ac.uk", "gov.uk",
+             "com.au", "net.au", "org.au", "co.nz", "co.jp", "com.sg", "com.br", "co.za"}
+
+
 def apex_of(host: str) -> str:
     """Registrable domain. Good enough for single-label suffixes such as .example;
     a production build should use the Public Suffix List."""
     parts = host.lower().rstrip(".").split(".")
+    if len(parts) >= 3 and ".".join(parts[-2:]) in TWO_LEVEL:
+        return ".".join(parts[-3:])
     return ".".join(parts[-2:]) if len(parts) >= 2 else host
 
 
