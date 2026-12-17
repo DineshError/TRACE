@@ -933,11 +933,19 @@ function monRow(m){var on=m.active,stat;
     '<div class="monplan">'+esc(m.plan)+'</div><div class="monstat">'+stat+(on?'<button class="monview" data-view="'+esc(m.label)+'" style="margin-left:auto">View</button>':'')+'</div>';
   if(m.key==='lab')h+='<div class="monsim"><span>Simulate a change: a forgotten dev server goes online</span><button data-lab="add-dev"'+(!on||m.dev_running?' disabled':'')+'>+ Add dev server</button><button data-lab="remove-dev"'+(!m.dev_running?' disabled':'')+'>− Remove it</button></div>';
   return h+'</div>'}
-function renderMon(){if(!MON)return;var any=MON.monitors.filter(function(m){return m.active}).length;
+function renderMon(){if(!API)return;if(!MON)return;var any=MON.monitors.filter(function(m){return m.active}).length;
   $('#mondot').classList.toggle('on',any>0);$('#moncount').textContent=any?any+' live':'';
   $('#monstartall').disabled=any===MON.monitors.length;$('#monstopall').disabled=any===0;
   if(!$('#monpanel').hidden)$('#moncards').innerHTML=MON.monitors.map(monRow).join('')}
-function loadMon(){if(!API)return Promise.resolve();return getJSON('api/monitors').then(function(d){MON=d;$('#monbtn').hidden=!d.controls;
+/* static site (GitHub Pages): no server, so nothing can be started; show what the panel does and how to run it */
+function staticMon(){var m=document.querySelector('meta[name="trace-demo-video"]'),gh=location.hostname.match(/^([^.]+)\.github\.io$/),
+    repo=gh?'https://github.com/'+gh[1]+'/'+(location.pathname.split('/')[1]||''):null;
+  $('#monbtn').hidden=false;$('#monstartall').parentNode.style.display='none';
+  $('#moncards').innerHTML='<div class="moncard"><b>Live monitoring needs the TRACE server</b><div class="monplan" style="line-height:1.5">This page is a read-only preview with the fictional Acme Lab, hosted without a backend. '+
+    'When TRACE runs, this panel starts and stops monitoring with one click: <b>AU Bank</b> (passive, quick check every 5 min, full scan every 30 min) and our <b>own lab</b> (back-to-back, alerts in seconds), with a button that brings a forgotten dev server online to show an alert appearing live.</div>'+
+    '<div class="monplan" style="margin-top:8px">Run it yourself:</div><pre style="margin:6px 0 0;padding:8px;border-radius:7px;background:#020806;font-size:11px;white-space:pre-wrap">pip install -r requirements.txt\npython -m trace_easm serve --port 8000</pre>'+
+    '<div class="monstat" style="gap:14px">'+(m?'<a class="monview" target="_blank" rel="noopener" href="'+esc(m.content)+'">Watch the live demo video</a>':'')+(repo?'<a class="monview" target="_blank" rel="noopener" href="'+esc(repo)+'">Source code on GitHub</a>':'')+'</div></div>'}
+function loadMon(){if(!API){staticMon();return Promise.resolve()}return getJSON('api/monitors').then(function(d){MON=d;$('#monbtn').hidden=!d.controls;
   d.monitors.forEach(function(m){if(m.next_in_s!=null&&m.state!=='scanning')MONAT[m.key]=Date.now()+m.next_in_s*1000;else delete MONAT[m.key]});renderMon()}).catch(function(){})}
 function monPlace(){var r=$('#monbtn').getBoundingClientRect(),P=$('#monpanel');P.style.left=Math.min(window.innerWidth-P.offsetWidth-12,r.right+12)+'px';
   P.style.top=Math.max(12,Math.min(window.innerHeight-P.offsetHeight-12,r.bottom-P.offsetHeight))+'px'}

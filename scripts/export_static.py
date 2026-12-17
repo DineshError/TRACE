@@ -8,6 +8,8 @@ that saved data; feedback and new scans need the API.
 Run:  python scripts/export_static.py
 """
 import json
+import html
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -30,6 +32,10 @@ def main():
     # instead of trying /api first (which would log a 404 in the browser console).
     page = (ROOT / "trace_easm" / "web" / "index.html").read_text(encoding="utf-8")
     page = page.replace("<head>", '<head>\n<meta name="trace-static" content="1">', 1)
+    # Optional: a link to the recorded demo video, shown in the Live monitoring panel of the static site.
+    video = os.environ.get("TRACE_DEMO_VIDEO", "").strip()
+    if video.startswith("https://"):
+        page = page.replace("<head>", '<head>\n<meta name="trace-demo-video" content="' + html.escape(video, quote=True) + '">', 1)
     (SITE / "index.html").write_text(page, encoding="utf-8")
     r1 = run(LabSource(LAB / "scan_1.json"), Scope.load(LAB / "scope.yaml"), scan_id="lab_scan_1")
     r2 = run(LabSource(LAB / "scan_2.json"), Scope.load(LAB / "scope.yaml"), prev=r1, scan_id="lab_scan_2")

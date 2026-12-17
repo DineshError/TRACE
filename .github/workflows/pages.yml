@@ -12,6 +12,8 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
       - run: python -m benchmark.run && python scripts/export_static.py
+        env:
+          TRACE_DEMO_VIDEO: ${{ vars.TRACE_DEMO_VIDEO }}   # optional repository variable: link to the demo video
       - uses: actions/upload-pages-artifact@v3
         with: {path: site}
   deploy:
