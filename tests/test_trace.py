@@ -323,3 +323,50 @@ def test_certificate_keywords_are_specific():
     assert Scope.quick("au.bank.in,aubank.in").keywords == ["aubank"]
     assert Scope.quick("testphp.vulnweb.com").keywords == ["vulnweb"]
     assert Scope.quick("ab.com").keywords == []                # too short: exact-domain search only
+
+
+def test_keep_latest_removes_only_older_live_scans(tmp_path, monkeypatch):
+    import time as _t
+    from trace_easm import store
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    base = {"summary": {}}
+    store.save_scan({**base, "scan_id": "lab_scan_1", "mode": "lab"}, label="Acme Lab replay, scan 1")
+    for i, label in enumerate(["Live scan of a.example", "Live scan of b.example", "Live scan of a.example", "Live scan of a.example"], 1):
+        store.save_scan({**base, "scan_id": f"live_{i}", "mode": "live"}, label=label)
+        _t.sleep(1.05)
+    res = store.prune_keep_latest()
+    assert sorted(res["removed"]) == ["live_1", "live_3"]
+    assert [s["id"] for s in store.list_scans()] == ["lab_scan_1", "live_2", "live_4"]
+
+
+def test_delete_specific_scans(tmp_path, monkeypatch):
+    from trace_easm import store
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    for i in (1, 2):
+        store.save_scan({"summary": {}, "scan_id": f"live_{i}", "mode": "live"}, label="x")
+    assert store.delete_scans(["live_1", "nope"]) == ["live_1"]
+    assert [s["id"] for s in store.list_scans()] == ["live_2"]
+
+
+def test_live_badge_follows_the_monitor(tmp_path, monkeypatch):
+    import time as _t
+    from fastapi.testclient import TestClient
+    from trace_easm import store, api
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    for i in (1, 2):
+        store.save_scan({"summary": {}, "scan_id": f"live_{i}", "mode": "live"}, label="Live scan of x.example")
+        _t.sleep(1.05)
+    store.save_scan({"summary": {}, "scan_id": "live_3", "mode": "live"}, label="Live scan of y.example")
+    c = TestClient(api.app)
+    flags = lambda: {s["id"]: s.get("monitoring") for s in c.get("/api/scans").json()}
+    assert not any(flags().values())                                   # nothing monitored
+    store.monitor_heartbeat("Live scan of x.example", 2, "waiting", _t.time() + 90)
+    f = flags()
+    assert f["live_2"] and f["live_2"]["state"] == "waiting" and 80 <= f["live_2"]["next_in_s"] <= 90
+    assert f["live_1"] is None and f["live_3"] is None                 # only the newest scan of the monitored target
+    with store._conn() as db:                                          # a monitor that crashed stops reporting
+        db.execute("UPDATE monitors SET seen_at=?", (_t.time() - 200,))
+    assert not any(flags().values())
+    store.monitor_heartbeat("Live scan of x.example", 2, "scanning", None)
+    store.monitor_stop("Live scan of x.example")                       # Ctrl+C
+    assert not any(flags().values())

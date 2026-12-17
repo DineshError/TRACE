@@ -58,6 +58,13 @@
    "takeover_prone": false
   },
   {
+   "suffix": "singleinterface.com",
+   "name": "SingleInterface",
+   "category": "Local marketing SaaS",
+   "criticality": 0.4,
+   "takeover_prone": false
+  },
+  {
    "suffix": "promopages.example",
    "name": "PromoPages",
    "category": "Landing-page hosting",
@@ -126,6 +133,13 @@
    "category": "Cloud storage",
    "criticality": 0.6,
    "takeover_prone": true
+  },
+  {
+   "suffix": "netcorecloud.net",
+   "name": "Netcore Cloud",
+   "category": "Email / marketing SaaS",
+   "criticality": 0.5,
+   "takeover_prone": false
   },
   {
    "suffix": "paygate.example",
@@ -244,6 +258,13 @@
    "name": "AppsFlyer",
    "category": "Mobile attribution / deep links",
    "criticality": 0.4,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "siteforce.com",
+   "name": "Salesforce Sites",
+   "category": "CRM SaaS",
+   "criticality": 0.7,
    "takeover_prone": false
   },
   {
@@ -387,6 +408,13 @@
    "takeover_prone": false
   },
   {
+   "suffix": "zohohost.in",
+   "name": "Zoho",
+   "category": "Email / SaaS",
+   "criticality": 0.6,
+   "takeover_prone": false
+  },
+  {
    "suffix": "akamai.net",
    "name": "Akamai",
    "category": "CDN / WAF",
@@ -447,6 +475,13 @@
    "name": "unpkg",
    "category": "JavaScript library CDN",
    "criticality": 0.7,
+   "takeover_prone": false
+  },
+  {
+   "suffix": "adobe.com",
+   "name": "Adobe",
+   "category": "Marketing / content SaaS",
+   "criticality": 0.5,
    "takeover_prone": false
   },
   {

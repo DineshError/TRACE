@@ -2,7 +2,9 @@
 # Start, check or stop the TRACE local lab: four deliberately outdated real servers
 # with fictional bank pages, bound to 127.0.0.1 only (not reachable from outside
 # this Codespace). Nothing here contacts the internet except Docker pulling images.
-#   bash scripts/local_lab.sh up | status | down
+#   bash scripts/local_lab.sh up | status | down | add-dev | remove-dev
+# add-dev starts a "forgotten" development server while monitoring runs, so the next
+# monitoring scan reports a new shadow asset (remove-dev takes it away again).
 #
 # Safety guard: the lab runs deliberately vulnerable software, so it must never be
 # reachable by anyone else. In GitHub Codespaces this script sets the lab ports to
@@ -11,8 +13,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PAGES="$PWD/lab/local"
-LAB=(trace-lab-www trace-lab-portal trace-lab-status trace-lab-uat)
-PORTS=(18081 18082 18083 18084)
+LAB=(trace-lab-www trace-lab-portal trace-lab-status trace-lab-uat trace-lab-dev)
+PORTS=(18081 18082 18083 18084 18085)
 
 stop_lab() { docker rm -f "${LAB[@]}" >/dev/null 2>&1 || true; }
 
@@ -89,7 +91,15 @@ case "${1:-up}" in
     echo "Reminder: this is deliberately vulnerable software. Keep ports 18081-18084 Private and run"
     echo "'bash scripts/local_lab.sh down' when you finish."
     ;;
+  add-dev)
+    docker rm -f trace-lab-dev >/dev/null 2>&1 || true
+    docker run -d --name trace-lab-dev -p 127.0.0.1:18085:80 \
+      -v "$PAGES/dev.html:/usr/share/nginx/html/index.html:ro" nginx:1.18.0 >/dev/null
+    guard
+    echo "Started dev.trace-lab.internal (a forgotten development server). The next monitoring scan should alert on it."
+    ;;
+  remove-dev) docker rm -f trace-lab-dev >/dev/null 2>&1 || true; echo "dev.trace-lab.internal stopped." ;;
   status) status; guard ;;
   down) stop_lab; echo "Lab stopped and removed." ;;
-  *) echo "usage: bash scripts/local_lab.sh up|status|down"; exit 1 ;;
+  *) echo "usage: bash scripts/local_lab.sh up|status|down|add-dev|remove-dev"; exit 1 ;;
 esac

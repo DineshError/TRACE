@@ -94,3 +94,30 @@ def test_authorised_live_scan(monkeypatch):
     assert not any("paygateway" in c for c in contacted)
     assert r["summary"]["technologies"] > 0 and r["summary"]["cve_flagged"] > 0
     assert {a["host"] for a in r["assets"]} >= {"demobank.saas-desk.example", "api.demo-bank.example"}
+
+
+def test_failed_certificate_search_never_hides_known_assets(monkeypatch):
+    """A full scan re-checks the names it already knows, so crt.sh being down cannot make assets vanish."""
+    monkeypatch.setenv("TRACE_ALLOW_EXTERNAL_LLM", "0")
+    odd = "zq7-portal.demo-bank.example"          # a name only certificate logs reveal (no wordlist guesses it)
+    monkeypatch.setitem(DNS, odd, "10.0.0.7")
+
+    class Up(Sim):
+        def ct_search(self, q): return CT + [{"id": 9, "sans": [odd], "issuer": "R3", "not_before": "2026-11-01", "not_after": "2027-02-01"}]
+    first = run(Up(pause=0), Scope.quick(SEED), scan_id="a", mode="live")
+    assert odd in {a["host"] for a in first["assets"]}
+
+    class Down(Sim):
+        def ct_search(self, q): return []          # certificate logs unavailable
+    second = run(Down(pause=0, known_from=first), Scope.quick(SEED), prev=first, scan_id="b", mode="live")
+    assert {a["host"] for a in second["assets"]} == {a["host"] for a in first["assets"]}
+    assert not [c for c in second["changes"] if "gone" in c["detail"].lower() or c.get("kind") == "removed"]
+
+
+def test_cert_spotter_budget_is_shared_and_capped(monkeypatch, tmp_path):
+    from trace_easm import store
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setenv("TRACE_CERTSPOTTER_PER_HOUR", "3")
+    a, b = L.LiveSource(pause=0), L.LiveSource(pause=0)    # two processes' worth of sources
+    assert [a._certspotter_allowed(), b._certspotter_allowed(), a._certspotter_allowed()] == [True] * 3
+    assert b._certspotter_allowed() is False and a._certspotter_allowed() is False

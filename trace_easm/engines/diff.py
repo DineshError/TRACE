@@ -16,7 +16,7 @@ def diff(prev: dict, cur: dict) -> list[dict]:
         ch.append({"type": "new_asset", "severity": "high" if not a["known"] else "info", "target": h,
                    "detail": f"New {'shadow ' if not a['known'] else ''}asset {h}: attributed at {round(a['confidence'] * 100)}%, classified {a['environment']}"})
     for h in sorted(set(pa) - set(ca)):
-        ch.append({"type": "removed_asset", "severity": "info", "target": h, "detail": f"{h} no longer observed"})
+        ch.append({"type": "removed_asset", "severity": "info", "target": h, "detail": f"{h} no longer observed (name gone from DNS)"})
     for h in sorted(set(ca) & set(pa)):
         if ca[h]["environment"] != pa[h]["environment"]:
             ch.append({"type": "environment_change", "severity": "medium", "target": h,
@@ -30,9 +30,13 @@ def diff(prev: dict, cur: dict) -> list[dict]:
     for k in sorted(set(ct) - set(pt)):
         if k[0] in pa:
             ch.append({"type": "new_technology", "severity": "low", "target": k[0], "detail": f"{ct[k]['name']} {ct[k]['version'] or ''} detected on {k[0]}".strip()})
-    pv, cv = {v["name"] for v in prev.get("third_parties", [])}, {v["name"] for v in cur.get("third_parties", [])}
-    for v in sorted(cv - pv):
-        ch.append({"type": "new_third_party", "severity": "medium", "target": v, "detail": f"New third party: {v}"})
+    # Vendors are identified by their domain, not their display name, so naming a vendor
+    # that was previously unclassified (adobe.com -> Adobe) is not reported as a new vendor.
+    pv = {v.get("domain") or v["name"] for v in prev.get("third_parties", [])}
+    cur_by = {v.get("domain") or v["name"]: v for v in cur.get("third_parties", [])}
+    for d in sorted(set(cur_by) - pv):
+        n = cur_by[d]["name"]
+        ch.append({"type": "new_third_party", "severity": "medium", "target": n, "detail": f"New third party: {n}"})
     pc = idx(prev, "cves", lambda c: c["key"])
     cc = idx(cur, "cves", lambda c: c["key"])
     flagged = ("Applicable", "Likely")

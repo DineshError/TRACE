@@ -25,6 +25,9 @@ class LabSource:
         for apex in scope.seed_domains:
             apex_txt += obs["dns"].get(apex, {}).get("TXT", [])
         scope.verify_ownership(apex_txt)
+        # Same HTTP rule as live scans: pages are only "fetched" for hosts the
+        # scope guard allows (the fictional lab opts in to recorded out-of-scope pages).
+        obs["http"] = {h: v for h, v in obs["http"].items() if scope.allow_http("replay_home_page", h)}
         # Active data is only kept for hosts the scope guard allows.
         for section in ("probes", "ports", "banners"):
             kept = {}
@@ -36,7 +39,8 @@ class LabSource:
 
     def fetch(self, host: str, scope: Scope) -> dict:
         """Data a live scan would gather for a newly found host."""
-        out = {"dns": self.raw["dns"].get(host), "http": self.raw["http"].get(host)}
+        out = {"dns": self.raw["dns"].get(host),
+               "http": self.raw["http"].get(host) if scope.allow_http("replay_home_page", host) else None}
         for section in ("probes", "ports", "banners"):
             if host in self.raw.get(section, {}) and scope.allow_active(f"replay_{section}", host):
                 out[section] = self.raw[section][host]

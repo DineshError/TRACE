@@ -15,6 +15,17 @@ def _catalogue():
     return json.loads(VENDORS.read_text())["vendors"]
 
 
+def _misspelling_of(name: str, cat) -> str | None:
+    """'cloudfare.net' -> 'Cloudflare': a CNAME target one or two letters away from a known vendor."""
+    from .threatintel import _lev
+    d = apex_of(name)
+    for v in cat:
+        sd = apex_of(v["suffix"])
+        if d != sd and d.rsplit(".", 1)[-1] == sd.rsplit(".", 1)[-1] and 0 < _lev(d, sd) <= 2 and len(sd) >= 8:
+            return v["name"]
+    return None
+
+
 def _match(domain: str, cat):
     for v in cat:
         if domain == v["suffix"] or domain.endswith("." + v["suffix"]):
@@ -54,13 +65,20 @@ def discover(obs: dict, owned: list[str], seed_domains: list[str]) -> dict:
             links.append({"vendor": v["name"], "host": h, "relation": "cname_to", "evidence": [e.to_dict()], "confidence": 0.97})
             if rec.get("CNAME_target_status") == "NXDOMAIN":
                 evid = [e.to_dict(), ev("dns_resolution", f"{cname} returns NXDOMAIN", at).to_dict()]
-                if cv and not cv.get("takeover_prone"):
+                typo = _misspelling_of(cname, cat)
+                if rec.get("CNAME_target_domain_registered") is False:
+                    # Nobody owns the target domain: anyone could register it and serve content on h.
+                    tdom = apex_of(cname)
+                    evid.append(ev("dns_ns", f"{tdom} has no name servers: the domain is not registered", at).to_dict())
+                    takeovers.append({"host": h, "cname": cname, "vendor": v["name"], "takeover_prone": True, "verify": False,
+                                      "unregistered_domain": tdom, "looks_like": typo, "confidence": 0.95, "evidence": evid})
+                elif cv and not cv.get("takeover_prone"):
                     # Dangling, but this provider does not let a stranger claim the name: clean-up, not takeover.
                     dangling.append({"host": h, "cname": cname, "vendor": v["name"], "confidence": 0.9, "evidence": evid})
                 else:
                     prone = bool(cv and cv.get("takeover_prone"))
                     takeovers.append({"host": h, "cname": cname, "vendor": v["name"], "takeover_prone": prone,
-                                      "verify": not prone, "confidence": 0.95 if prone else 0.6, "evidence": evid})
+                                      "verify": not prone, "looks_like": typo, "confidence": 0.95 if prone else 0.6, "evidence": evid})
         http = obs["http"].get(h) or {}
         html = http.get("html", "")
         for s in http.get("scripts", []):

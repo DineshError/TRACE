@@ -1,6 +1,7 @@
 """One TRACE scan, end to end."""
 from __future__ import annotations
 
+import json
 import time
 
 from .engines import apis as api_engine
@@ -11,7 +12,7 @@ from .util import apex_of, is_internal_ip
 
 # Bump when discovery or scoring rules change, so change detection never compares
 # results produced under different rules.
-ENGINE_VERSION = "2026.12.17-3"
+ENGINE_VERSION = "2026.12.17-4"
 
 
 def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = "lab", calibrated: bool = True) -> dict:
@@ -38,13 +39,30 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
     # Fallback when certificate logs gave little, and continuous monitoring:
     # assets seen in the previous scan are always re-checked, so an asset is only
     # reported as removed when it has really gone.
-    words = discovery.wordlist_sweep(scope.seed_domains, set(cands), resolver)
+    quick = getattr(source, "quick", False)
+    words = {"queried": 0, "hits": []} if quick else discovery.wordlist_sweep(scope.seed_domains, set(cands), resolver)
     recheck = [a["host"] for a in (prev or {}).get("assets", [])
                if a["host"] not in cands and (scope.in_scope(a["host"]) or a["host"] in scope.inventory)]
     found_extra = {h: ["common name (DNS)", "dns"] for h in words["hits"]}
     for h in recheck:
         if resolver(h):
             found_extra[h] = ["seen in previous scan", "dns"]
+    # A previously known asset whose DNS lookup failed this time (timeout, server error) is kept
+    # and marked unconfirmed; it is only reported removed when DNS says the name does not exist.
+    unconfirmed = {}
+    status_of = getattr(resolver, "status_of", None)
+    for a in (prev or {}).get("assets", []):
+        h = a["host"]
+        if h in obs["dns"] or h in found_extra or not (scope.in_scope(h) or h in scope.inventory) or not status_of:
+            continue
+        if resolver(h):
+            found_extra[h] = ["seen in previous scan", "dns"]
+            continue
+        st = status_of(h)
+        if st != "NXDOMAIN":
+            unconfirmed[h] = st
+            obs["dns"][h] = {"A": [a["ip"]] if a.get("ip") else [], "status": "UNCONFIRMED", "note": st}
+            cands.setdefault(h, ["seen in previous scan; DNS check failed this scan"])
     for hst in list(pred["hits"]) + [h for h in found_extra if h not in pred["hits"]]:
         got = source.fetch(hst, scope)
         if got.get("dns"):
@@ -58,7 +76,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         if got.get("unreachable"):
             obs.setdefault("unreachable", {})[hst] = got["unreachable"]
         cands[hst] = found_extra.get(hst, ["predicted by subdomain model", "dns"])
-    if pred["hits"] or found_extra:
+    if pred["hits"] or found_extra or unconfirmed:
         att = attribution.attribute(obs, scope, sorted(cands), calibrated=calibrated)
     lap("prediction")
 
@@ -96,14 +114,33 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
                        "page_fetched": h in obs["http"],
                        "internal_ip": bool((obs["dns"].get(h) or {}).get("A")) and not getattr(scope, "local_lab", None)
                        and all(is_internal_ip(x) for x in (obs["dns"].get(h) or {}).get("A", [])),
-                       "unreachable": (obs.get("unreachable") or {}).get(h)})
+                       "unreachable": (obs.get("unreachable") or {}).get(h),
+                       "dns_unconfirmed": (obs["dns"].get(h) or {}).get("status") == "UNCONFIRMED"})
     twins = environment.prod_twins(assets, obs["http"])
     for a in assets:
         a["prod_twin"] = twins.get(a["host"])
+    carried = {}
+    if quick and prev:
+        # Quick re-check is DNS-only: what the last full scan learned from web pages (environment,
+        # title, Prod Twin, software) is carried over for hosts that still exist, so a quick check
+        # never reports page-based "changes" it did not look at.
+        carried = {pa["host"]: pa for pa in prev.get("assets", [])}
+        for a in assets:
+            pa = carried.get(a["host"])
+            if pa:
+                for k in ("environment", "env_confidence", "env_cues", "prod_twin", "title", "page_fetched"):
+                    if k in pa:
+                        a[k] = pa[k]
+                a["carried_from"] = prev.get("scan_id")
     lap("environment")
 
     techs = []
-    for a in assets:
+    alive = {a["host"] for a in assets}
+    if quick and prev:
+        techs = [t for t in prev.get("technologies", []) if t["host"] in alive]
+        for a in assets:
+            a["technologies"] = (carried.get(a["host"]) or {}).get("technologies", [])
+    for a in ([] if quick and prev else assets):
         found = tech.detect(a["host"], obs)
         a["technologies"] = [f"{t['name']} {t['version'] or ''}".strip() for t in found]
         for t in found:
@@ -112,14 +149,24 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
     lap("technology")
     owned_set = {a["host"] for a in assets}
     env_map = {a["host"]: a["environment"] for a in assets}
-    apis = api_engine.inventory(obs, owned_set, env_map)
+    if quick and prev:
+        apis = [x for x in prev.get("apis", []) if x.get("host") in alive]
+        cves = [c for c in prev.get("cves", []) if c["host"] in alive]
+        naive = [k for k in prev.get("naive_cve_matches", []) if k.split("@", 1)[-1] in alive]
+    else:
+        apis = api_engine.inventory(obs, owned_set, env_map)
     lap("apis")
-    cves = cve.reason(techs, obs)
-    naive = cve.naive_matches(techs)
+    if not (quick and prev):
+        cves = cve.reason(techs, obs)
+        naive = cve.naive_matches(techs)
     lap("cve")
     third = thirdparty.discover(obs, [a["host"] for a in assets], scope.seed_domains)
     lap("third_parties")
     exps = risk.exposures(assets, apis, third, obs, techs)
+    if quick and prev:   # page-based exposures (debug pages, etc.) come from the last full scan
+        have = {e["key"] for e in exps}
+        exps += [e for e in prev.get("exposures", []) if e.get("host") in alive and e["key"] not in have
+                 and e["type"] not in ("subdomain_takeover", "dangling_cname", "nonprod_public", "internal_name_public_dns")]
     scored = risk.score(exps, cves, assets, scope, obs)
     lap("risk_scoring")
     if hasattr(source, "intel"):
@@ -130,6 +177,10 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
     ct_rejected = [a["host"] for a in att["hosts"] if a["host"] not in owned_hosts]
     ti = threatintel.analyse(mentions, scope, assets, lookalikes, obs["observed_at"], ct_candidates=ct_rejected)
     ti["coverage"] = coverage
+    if quick and prev and prev.get("threat_intel"):
+        # A quick re-check does not query threat-intel sources: keep the last full scan's leads.
+        ti = json.loads(json.dumps(prev["threat_intel"]))
+        ti["coverage"] = [{"source": "Threat-intel leads", "status": f"carried over from scan {prev.get('scan_id')}"}]
     ti_edges = threatintel.graph_edges(ti["leads"])
     lap("threat_intel")
     G = risk.attack_graph(scored, assets, third, scope, obs)
@@ -145,6 +196,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
 
     result = {
         "engine_version": ENGINE_VERSION,
+        "scan_kind": "quick" if quick else "full",
         "scan_id": scan_id, "mode": mode, "organisation": scope.organisation, "observed_at": obs["observed_at"],
         "seed_domains": scope.seed_domains,
         "assets": sorted(assets, key=lambda a: (a["known"], a["environment"] == "Production", a["host"])),
@@ -159,7 +211,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "jewels": [{"id": "jewel:" + j["id"], "name": j["name"], "risk": round(jr.get("jewel:" + j["id"], 0.0), 4)} for j in scope.crown_jewels],
         "audit": scope.audit, "timings": timings,
         "collection": {"certificate_search": obs.get("ct_status", []), "wordlist": words, "wildcard_dns": obs.get("wildcard", {}),
-                       "rechecked_from_previous": len(recheck), "unreachable": obs.get("unreachable", {})},
+                       "rechecked_from_previous": len(recheck), "dns_unconfirmed": unconfirmed, "unreachable": obs.get("unreachable", {})},
     }
     # Only compare like with like: a scan made by an older TRACE version (different
     # discovery rules) would produce hundreds of "changes" that are really fixes.
@@ -184,6 +236,6 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "unreachable_hosts": len(obs.get("unreachable", {})),
         "internal_ip_assets": sum(1 for a in assets if a.get("internal_ip")),
         "historical_names": len(historical), "dangling_cnames": len(third.get("dangling", [])),
-        "duration_s": round(sum(timings.values()), 2),
+        "duration_s": round(sum(timings.values()), 2), "scan_kind": "quick" if quick else "full",
     }
     return result

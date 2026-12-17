@@ -106,9 +106,12 @@ def gather(scope, assets: list[dict], resolver, pause: float | None = None, now:
                 ns = frozenset(n.lower().rstrip(".") for n in q(a, "NS"))
                 if ns:
                     bank_ns[a] = ns
-        for d in typosquats(scope):
-            time.sleep(pause)
-            rec = resolver(d)
+        from concurrent.futures import ThreadPoolExecutor
+        names = typosquats(scope)
+        workers = int(os.environ.get("TRACE_DNS_WORKERS", "8"))
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:   # speed limit lives in the resolver
+            looked = list(zip(names, pool.map(resolver, names)))
+        for d, rec in looked:
             if rec and (rec.get("A") or rec.get("CNAME")):
                 hits += 1
                 m = {"id": "dns:" + d, "kind": "phishing", "source": "Typosquat DNS sweep", "reliability": "C",

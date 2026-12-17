@@ -74,10 +74,14 @@ def exposures(assets: list[dict], apis: list[dict], third: dict, obs: dict, tech
                         "exploitability": 0.5, "title": "GraphQL API answers introspection without credentials", "confidence": 0.9,
                         "evidence": api["evidence"][-1:]})
     for t in third["takeovers"]:
-        out.append({"key": f"takeover@{t['host']}", "type": "subdomain_takeover", "host": t["host"], "severity": 0.9,
+        out.append({"key": f"takeover@{t['host']}", "type": "subdomain_takeover", "host": t["host"],
+                    "severity": 0.95 if t.get("unregistered_domain") else 0.9,
                     "exploitability": 0.7 if t["takeover_prone"] else 0.4,
-                    "title": (f"Dangling CNAME to {t['vendor']} can be claimed" if t["takeover_prone"]
-                              else f"Dangling CNAME to {t['vendor']}: check whether it can be claimed"),
+                    "title": ((f"CNAME points to the unregistered domain {t['unregistered_domain']}: anyone could register it and take over this name"
+                               if t.get("unregistered_domain") else
+                               f"Dangling CNAME to {t['vendor']} can be claimed" if t["takeover_prone"]
+                               else f"Dangling CNAME to {t['vendor']}: check whether it can be claimed")
+                              + (f" (looks like a misspelling of {t['looks_like']})" if t.get("looks_like") else "")),
                     "confidence": t["confidence"], "evidence": t["evidence"]})
     for d in third.get("dangling", []):
         out.append({"key": f"dangling@{d['host']}", "type": "dangling_cname", "host": d["host"], "severity": 0.2,

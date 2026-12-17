@@ -289,3 +289,95 @@ def test_wildcard_dns_does_not_create_fake_assets(monkeypatch):
     assert any(h["host"] == "made-up-old-name." + SEED and "wildcard" in h["reason"] for h in r["historical_names"])
     # the common-name sweep must not invent assets either
     assert not any(a["host"].startswith(("mail.", "vpn.", "sso.")) for a in r["assets"])
+
+
+def _with_dns_status(src, status, registered=None, nx_cname=()):
+    """Give the fake resolver the exact-status helpers the live resolver has."""
+    real = src.resolver
+
+    def resolver():
+        res = real()
+
+        def resolve(host):
+            rec = res(host)
+            if rec and rec.get("CNAME") in nx_cname:
+                rec["CNAME_target_status"] = "NXDOMAIN"
+                rec["CNAME_target_domain_registered"] = registered(rec["CNAME"]) if registered else None
+            return rec
+        resolve.q = res.q
+        resolve.status_of = status
+        return resolve
+    src.resolver = resolver
+    return src
+
+
+def test_cname_to_an_unregistered_misspelled_domain_is_a_real_takeover(monkeypatch):
+    """Seen on the real AU scan: a CNAME into 'cloudfare.net' (misspelled Cloudflare)."""
+    tgt = "remit-inward.demo-bank.example.cdn.cloudfare.net"
+    net = Net(a={SEED: "10.0.0.1", "www." + SEED: "203.0.113.10"}, cname={"remit." + SEED: tgt})
+    names = ["www." + SEED, "remit." + SEED]
+    src, _ = make_source(net, monkeypatch, crt=lambda p: httpx.Response(
+        200, request=httpx.Request("GET", "https://crt.sh/"), json=[{"id": 1, "name_value": "\n".join(names)}]))
+    _with_dns_status(src, lambda h: "NXDOMAIN", registered=lambda n: False, nx_cname={tgt})
+    r = run(src, Scope.quick(SEED), scan_id="t", mode="live")
+    t = [x for x in r["takeovers"] if x["host"] == "remit." + SEED][0]
+    assert t["unregistered_domain"] == "cloudfare.net" and t["takeover_prone"] and t["looks_like"] == "Cloudflare"
+    f = [x for x in r["findings"] if x["host"] == "remit." + SEED][0]
+    assert "unregistered domain cloudfare.net" in f["title"] and "misspelling of Cloudflare" in f["title"]
+
+
+def test_registered_but_missing_target_stays_verify(monkeypatch):
+    tgt = "remit.demo-bank.example.cdn.cloudfare.net"
+    net = Net(a={SEED: "10.0.0.1", "www." + SEED: "203.0.113.10"}, cname={"remit." + SEED: tgt})
+    src, _ = make_source(net, monkeypatch, crt=lambda p: httpx.Response(
+        200, request=httpx.Request("GET", "https://crt.sh/"), json=[{"id": 1, "name_value": "remit." + SEED}]))
+    _with_dns_status(src, lambda h: "NXDOMAIN", registered=lambda n: True, nx_cname={tgt})
+    r = run(src, Scope.quick(SEED), scan_id="t", mode="live")
+    t = [x for x in r["takeovers"] if x["host"] == "remit." + SEED][0]
+    assert not t.get("unregistered_domain") and t["verify"] and t["looks_like"] == "Cloudflare"
+
+
+def test_dns_timeout_does_not_remove_a_known_asset(monkeypatch):
+    net = Net(a={SEED: "10.0.0.1", "www." + SEED: "203.0.113.10", "agri." + SEED: "203.0.113.30", "gone." + SEED: "203.0.113.31"})
+    names = ["www." + SEED, "agri." + SEED, "gone." + SEED]
+    crt = lambda p: httpx.Response(200, request=httpx.Request("GET", "https://crt.sh/"), json=[{"id": 1, "name_value": "\n".join(names)}])
+    src, _ = make_source(net, monkeypatch, crt=crt)
+    prev = run(src, Scope.quick(SEED), scan_id="t1", mode="live")
+    del net.a["agri." + SEED], net.a["gone." + SEED]
+    src, _ = make_source(net, monkeypatch, crt=crt)
+    _with_dns_status(src, lambda h: "UNKNOWN (LifetimeTimeout)" if h.startswith("agri.") else "NXDOMAIN")
+    r = run(src, Scope.quick(SEED), prev=prev, scan_id="t2", mode="live")
+    assets = {a["host"]: a for a in r["assets"]}
+    removed = {c["target"] for c in r["changes"] if c["type"] == "removed_asset"}
+    assert "agri." + SEED in assets and assets["agri." + SEED]["dns_unconfirmed"] and "agri." + SEED not in removed
+    assert "gone." + SEED in removed and "gone." + SEED not in assets
+
+
+def test_domain_registration_check_uses_real_dns_answers(monkeypatch):
+    import dns.resolver
+
+    class FakeRes:
+        lifetime = 1
+
+        def resolve(self, name, rtype):
+            assert rtype == "NS"
+            if name == "cloudfare.net":
+                raise dns.resolver.NXDOMAIN()
+            if name == "slow-dns.example":
+                raise dns.resolver.LifetimeTimeout()
+            return ["ns1"]
+    monkeypatch.setattr(dns.resolver, "Resolver", FakeRes)
+    src = L.LiveSource(pause=0)
+    src.dns_pause = 0
+    reg = src.resolver().domain_registered
+    assert reg("x.cdn.cloudfare.net") is False and reg("x.cloudflare.net") is True and reg("a.slow-dns.example") is None
+
+
+def test_naming_an_unclassified_vendor_is_not_a_new_vendor():
+    """Seen on the real AU scan: adobe.com became 'Adobe' after a catalogue update."""
+    from trace_easm.engines.diff import diff
+    base = {"assets": [], "technologies": [], "cves": [], "apis": [], "threat_intel": {"leads": []}}
+    prev = {**base, "third_parties": [{"name": "adobe.com", "domain": "adobe.com"}]}
+    cur = {**base, "third_parties": [{"name": "Adobe", "domain": "adobe.com"}, {"name": "Zoho", "domain": "zohohost.in"}]}
+    news = [c["detail"] for c in diff(prev, cur) if c["type"] == "new_third_party"]
+    assert news == ["New third party: Zoho"]

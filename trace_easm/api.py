@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -44,6 +45,11 @@ async def lifespan(_app):
     if not first or first.get("engine_version") != ENGINE_VERSION:
         lab_scan(1)
     yield
+    for key in list(_PROCS):          # monitors started from the dashboard stop with it
+        try:
+            monitor_stop(key)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 app = FastAPI(title="TRACE", version="0.1.0", lifespan=lifespan,
@@ -74,7 +80,17 @@ def health():
 
 @app.get("/api/scans")
 def scans():
-    return store.list_scans()
+    out = store.list_scans()
+    live = store.active_monitors()
+    newest = {}
+    for sc in out:
+        if sc["label"] in live:
+            newest[sc["label"]] = sc
+    for label, sc in newest.items():
+        m = live[label]
+        sc["monitoring"] = {"every_min": m["every_min"], "state": m["state"],
+                            "next_in_s": max(0, round(m["next_at"] - time.time())) if m["next_at"] else None}
+    return out
 
 
 class ScanRequest(BaseModel):
@@ -109,7 +125,8 @@ def new_scan(req: ScanRequest):
             if f.suffix not in (".yaml", ".yml") or not (f.parent == ROOT or (ROOT / "scopes") in f.parents):
                 raise HTTPException(400, "scope_file must be a .yaml file in the repository root or scopes/")
             scope = Scope.load(f)
-        res = run(LiveSource(), scope, prev=store.previous_live(scope.seed_domains), scan_id=store.next_live_id(), mode="live")
+        prev = store.previous_live(scope.seed_domains)
+        res = run(LiveSource(known_from=prev), scope, prev=prev, scan_id=store.next_live_id(), mode="live")
         store.save_scan(res, label=f"Live scan of {', '.join(scope.seed_domains)}")
         return res["summary"]
     raise HTTPException(400, "mode must be lab or live")
@@ -185,6 +202,148 @@ def benchmark():
     if not p.exists():
         raise HTTPException(404, "Run python -m benchmark.run first")
     return json.loads(p.read_text())
+
+
+# ---------------------------------------------------------------- one-click demo controls
+# Start / stop live monitoring and change the own lab from the dashboard. Only these fixed
+# commands can run: the targets come from TRACE_DEMO_DOMAIN and scopes/local-lab.yaml, nothing
+# from the request reaches a command line. The monitors keep every rule of the command line
+# (5 / 30 min for real targets, back-to-back only for the own lab). TRACE_DEMO_CONTROLS=0 turns
+# the controls off.
+import signal
+import subprocess
+import sys
+import threading
+
+_PROCS: dict[str, subprocess.Popen] = {}
+_BUSY: dict[str, str] = {}
+_LOCK = threading.Lock()
+LAB_SCOPE = "scopes/local-lab.yaml"
+LAB_PORTS = {"www": 18081, "dev": 18085}
+
+
+def _presets() -> dict:
+    bank = [d.strip().lower() for d in os.environ.get("TRACE_DEMO_DOMAIN", "au.bank.in,aubank.in").split(",") if d.strip()]
+    lab = Scope.load(ROOT / LAB_SCOPE).seed_domains
+    return {
+        "bank": {"name": os.environ.get("TRACE_DEMO_NAME", "AU Bank"), "seeds": bank,
+                 "plan": "Passive · quick check every 5 min · full scan every 30 min",
+                 "args": ["--domain", ",".join(bank), "--every", "5", "--full-every", "30"]},
+        "lab": {"name": "Own lab", "seeds": lab, "plan": "Our own Docker servers · back-to-back · alerts in seconds",
+                "args": ["--live", LAB_SCOPE, "--every", "0", "--full-every", "5"]},
+    }
+
+
+def _label(p: dict) -> str:
+    return f"Live scan of {', '.join(p['seeds'])}"
+
+
+def _port_open(port: int) -> bool:
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.4):
+            return True
+    except OSError:
+        return False
+
+
+def _controls_on():
+    if os.environ.get("TRACE_DEMO_CONTROLS", "1") == "0":
+        raise HTTPException(403, "demo controls are turned off (TRACE_DEMO_CONTROLS=0)")
+
+
+def _lab_script(action: str, timeout: int = 900) -> str:
+    r = subprocess.run(["bash", str(ROOT / "scripts" / "local_lab.sh"), action], cwd=ROOT,
+                       capture_output=True, text=True, timeout=timeout)
+    out = (r.stdout + r.stderr).strip()
+    if r.returncode:
+        raise RuntimeError(out.splitlines()[-1] if out else f"local_lab.sh {action} failed")
+    return out
+
+
+def _spawn(key: str, p: dict) -> None:
+    log = open(store.DB.parent / f"monitor_{key}.log", "a")
+    _PROCS[key] = subprocess.Popen([sys.executable, "-m", "trace_easm", "monitor", *p["args"]], cwd=ROOT,
+                                   stdout=log, stderr=subprocess.STDOUT, env=os.environ.copy())
+
+
+def _start_worker(key: str, p: dict) -> None:
+    try:
+        if key == "lab" and not _port_open(LAB_PORTS["www"]):
+            _BUSY[key] = "Starting the lab containers…"
+            _lab_script("up")
+        _BUSY[key] = "Starting monitoring…"
+        _spawn(key, p)
+        for _ in range(30):                       # wait until its first heartbeat
+            if _label(p) in store.active_monitors():
+                break
+            time.sleep(0.5)
+        _BUSY.pop(key, None)
+    except Exception as e:  # noqa: BLE001
+        _BUSY[key] = f"error: {e}"
+
+
+@app.get("/api/monitors")
+def monitors():
+    live = store.active_monitors()
+    out = []
+    for key, p in _presets().items():
+        m = live.get(_label(p))
+        busy = _BUSY.get(key)
+        row = {"key": key, "name": p["name"], "seeds": p["seeds"], "plan": p["plan"], "label": _label(p),
+               "active": bool(m), "busy": busy if busy and not busy.startswith("error") else None,
+               "error": busy[7:] if busy and busy.startswith("error") else None,
+               "state": m["state"] if m else None, "every_min": m["every_min"] if m else None,
+               "next_in_s": max(0, round(m["next_at"] - time.time())) if m and m["next_at"] else None}
+        if key == "lab":
+            row["lab_running"] = _port_open(LAB_PORTS["www"])
+            row["dev_running"] = _port_open(LAB_PORTS["dev"])
+        out.append(row)
+    return {"controls": os.environ.get("TRACE_DEMO_CONTROLS", "1") != "0", "monitors": out}
+
+
+@app.post("/api/monitors/{key}/start")
+def monitor_start(key: str):
+    _controls_on()
+    p = _presets().get(key)
+    if not p:
+        raise HTTPException(404, "unknown monitor")
+    with _LOCK:
+        if _label(p) in store.active_monitors() or (_BUSY.get(key) and not _BUSY[key].startswith("error")):
+            return {"ok": True, "note": "already running"}
+        _BUSY[key] = "Starting…"
+    threading.Thread(target=_start_worker, args=(key, p), daemon=True).start()
+    return {"ok": True}
+
+
+@app.post("/api/monitors/{key}/stop")
+def monitor_stop(key: str):
+    _controls_on()
+    p = _presets().get(key)
+    if not p:
+        raise HTTPException(404, "unknown monitor")
+    _BUSY.pop(key, None)
+    store.request_monitor_stop(_label(p))       # also reaches a monitor started in a terminal
+    proc = _PROCS.pop(key, None)
+    if proc and proc.poll() is None:
+        proc.send_signal(signal.SIGINT)          # ours: stop now, even mid-scan
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    return {"ok": True}
+
+
+@app.post("/api/lab/{action}")
+def lab_action(action: str):
+    _controls_on()
+    if action not in ("add-dev", "remove-dev"):
+        raise HTTPException(400, "action must be add-dev or remove-dev")
+    try:
+        _lab_script(action, timeout=300)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, str(e))
+    return {"ok": True, "dev_running": _port_open(LAB_PORTS["dev"])}
 
 
 @app.get("/")

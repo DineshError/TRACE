@@ -100,6 +100,69 @@ Wildcards (`*.vendor.com`) and whole vendor domains (`vendor.com`) are refused, 
 
 The API takes the same shortcut: `POST /api/scans {"mode": "live", "domain": "testphp.vulnweb.com", "public_test_site": "https://..."}` (needs `TRACE_ALLOW_LIVE=1`).
 
+## Local lab: real outdated servers in your own Codespace
+
+Public test sites are not always reachable (testphp.vulnweb.com does not answer from GitHub Codespaces). The local lab shows the active checks against real software you run yourself, with no third party involved:
+
+```bash
+bash scripts/local_lab.sh up                                   # starts 4 containers on 127.0.0.1 only
+python -m trace_easm scan --live scopes/local-lab.yaml
+bash scripts/local_lab.sh down                                 # when finished
+```
+
+| Lab host | Software | What TRACE should find |
+|---|---|---|
+| `www.trace-lab.internal` | Apache httpd 2.4.49 | CVE-2021-41773 and CVE-2021-42013 (Likely) |
+| `portal.trace-lab.internal` | nginx 1.18.0, NetBanking login | CVE-2021-23017 (Likely); attack path to the customer data |
+| `status.trace-lab.internal` | Grafana 8.2.0, **not in the inventory** | Shadow asset; CVE-2021-43798 (Likely) |
+| `uat.trace-lab.internal` | nginx 1.18.0, **forgotten UAT copy of the portal** | Shadow asset, classified UAT, Prod Twin of the portal |
+
+Verdicts are *Likely*, not *Applicable*: confirming the path-traversal preconditions would mean sending an exploit request, which TRACE never does in live mode.
+
+Safety: lab names must be under a reserved domain (`.internal`, `.test`, `.localhost`) and point to a loopback or private address, or the scope file is refused. The `own_lab` authorisation is rejected for any real domain. Lab names are never sent to public DNS, certificate search or threat-intel services, and the containers are bound to 127.0.0.1. The pages are for a fictional bank.
+
+Exposure guard: in GitHub Codespaces, `scripts/local_lab.sh` sets ports 18081–18084 to Private and stops the lab if any of them is Public or organisation-visible (also on `status`). Grafana gets a random admin password on every start, so its default login does not work. If the port check cannot run, the script says so and you should keep those ports Private in the Ports tab. Stop the lab with `bash scripts/local_lab.sh down` when you finish.
+
+## Continuous monitoring
+
+TRACE is outside-in: it watches the organisation's **attack surface** (new hosts, new vulnerable versions, new third parties, new leaks and look-alike domains), not attacks hitting its servers, which is the job of a SIEM or WAF that sees the bank's own logs.
+
+Two kinds of scan keep this fast without being noisy:
+
+| | What it does | Time (simulated AU-sized target) |
+|---|---|---|
+| **Full discovery** | certificate logs, every name under the domains, look-alikes, threat intel | about 1 minute (was over 5) |
+| **Quick re-check** (`scan --quick`) | the previous scan's live assets only: DNS, CNAMEs, takeovers, IP changes; threat intel carried over | about 15 seconds |
+
+Speed comes from parallel DNS with a **shared speed limit** (8 workers, at most 20 lookups per second: `TRACE_DNS_WORKERS`, `TRACE_DNS_PAUSE`), one DNS lookup per name instead of two, certificate searches in parallel, and threat-intel lookups running during the DNS phase. Page requests to hosts (authorised scans) stay one at a time with their pauses.
+
+```bash
+python -m trace_easm monitor --domain au.bank.in,aubank.in --every 5 --full-every 30   # quick check every 5 min, full every 30 min
+python -m trace_easm serve --host 0.0.0.0 --port 8000                                     # dashboard: LIVE badge and alert pop-ups
+```
+
+Minimums for real targets: quick checks every 5 minutes (DNS only: no web requests to the target, no certificate-log queries), full scans every 30 minutes (Cert Spotter, the backup certificate source, keeps a shared budget of 10 queries an hour, its free limit; names already known are always re-checked, so a failed certificate search never hides an asset). Only the team's own lab may run back-to-back (`--every 0`, with a 5-second breather between checks).
+
+Demo with the local lab:
+
+```bash
+bash scripts/local_lab.sh up
+python -m trace_easm monitor --live scopes/local-lab.yaml --every 0 --full-every 5   # terminal 1: back-to-back checks
+python -m trace_easm serve --host 0.0.0.0 --port 8000                               # terminal 2, open the dashboard
+bash scripts/local_lab.sh add-dev                                                   # terminal 3: a forgotten dev server appears
+```
+
+Within a minute the dashboard pops up "New shadow asset dev.trace-lab.internal, classified Development" and its CVE. Lab hosts only exist while their container runs, so `remove-dev` makes it disappear again. Lab names are answered locally and never sent to public DNS.
+
+### One-click demo controls
+
+The dashboard's **Live monitoring** button opens a panel with two targets:
+
+- **AU Bank** (`TRACE_DEMO_DOMAIN`, default `au.bank.in,aubank.in`): Start / Stop passive monitoring (quick check every 5 min, full scan every 30 min).
+- **Own lab** (`scopes/local-lab.yaml`): Start brings the Docker lab up if needed and monitors it back-to-back; **+ Add dev server** / **− Remove it** simulate a forgotten server appearing and disappearing.
+
+The buttons run the same `monitor` command as the terminal, with the same limits; only these fixed commands can run, and nothing typed in the browser reaches a command line. Stopping also works for a monitor started in a terminal. `TRACE_DEMO_CONTROLS=0` hides the panel. Lab-only (reserved) domains are never sent to certificate logs or threat-intel services.
+
 ## Scanning real public test sites
 
 `scopes/vulnweb.yaml` points TRACE at the Acunetix/Invicti test sites (`*.vulnweb.com`), which Invicti lists as test websites designed for safe scanner testing ([policy](https://docs.invicti.com/appsec/authorized-target-scanning-policy)). The scope file records that authorisation in place of a TXT record.

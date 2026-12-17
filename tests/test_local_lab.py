@@ -37,6 +37,10 @@ def lab_servers(req, log):
             return httpx.Response(200, headers={"content-type": "text/html"}, text=GRAFANA_LOGIN)
         # real Grafana answers unknown paths (e.g. /actuator/health) with its normal page and status 200
         return httpx.Response(200, headers={"content-type": "text/html"}, text=GRAFANA_LOGIN)
+    if port == 18085:
+        assert host == "dev.trace-lab.internal"
+        return httpx.Response(200 if path == "/" else 404, headers={"server": "nginx/1.18.0"},
+                              text=open("lab/local/dev.html").read() if path == "/" else "not found")
     raise AssertionError(f"request outside the lab: {req.url}")
 
 
@@ -53,6 +57,9 @@ def lab(monkeypatch):
         monkeypatch.setenv(k, "x")                     # even with keys set, a lab must not call outside sources
     src = L.LiveSource(pause=0)
     src.req_pause = 0
+    running = {"18081", "18082", "18083", "18084"}            # the dev server (18085) is off unless a test starts it
+    src.lab_running = lambda target: target.rsplit(":", 1)[1] in running
+    src.running = running
     return src, log, outside
 
 
@@ -106,3 +113,109 @@ def test_own_lab_authorisation_cannot_unlock_a_real_domain():
     assert not s.verify_ownership([])
     assert "only valid for reserved lab domains" in s.audit[-1]["reason"]
     assert not s.allow_http("home_page", "www.au.bank.in")
+
+
+def test_monitoring_alerts_when_a_forgotten_dev_server_appears(lab, tmp_path, monkeypatch):
+    """The demo story: monitoring is running, someone starts a dev server, the next scan alerts."""
+    from trace_easm import store
+    monkeypatch.setattr(store, "DB", tmp_path / "m.db")
+    src, log, outside = lab
+    first = run(src, Scope.load("scopes/local-lab.yaml"), scan_id="m1", mode="live")
+    assert "dev.trace-lab.internal" not in {a["host"] for a in first["assets"]}   # off: does not exist
+    src.running.add("18085")                                                        # local_lab.sh add-dev
+    second = run(src, Scope.load("scopes/local-lab.yaml"), prev=first, scan_id="m2", mode="live")
+    alerts = [c for c in second["changes"] if c["severity"] in ("high", "medium")]
+    assert any("dev.trace-lab.internal" in c["detail"] and c["type"] == "new_asset" for c in alerts)
+    dev = [a for a in second["assets"] if a["host"] == "dev.trace-lab.internal"][0]
+    assert dev["shadow"] and dev["environment"] == "Development"
+    assert outside == []
+
+
+def test_lab_liveness_check_is_local_and_fast():
+    import time as _t
+    src = L.LiveSource(pause=0)
+    t0 = _t.time()
+    assert src.lab_running("127.0.0.1:1") is False          # nothing listens on port 1
+    assert _t.time() - t0 < 2
+
+
+def test_monitor_refuses_fast_intervals_for_real_targets(monkeypatch, capsys, tmp_path):
+    from trace_easm import __main__ as M, store
+    monkeypatch.setattr(store, "DB", tmp_path / "x.db")
+    calls = []
+    monkeypatch.setattr(M, "run", lambda *a, **k: calls.append(1) or {"scan_id": "live_1", "summary": {"assets": 0}, "changes": [],
+                                                                        "baseline_note": None, "mode": "live"})
+    monkeypatch.setattr(M.store, "save_scan", lambda *a, **k: None)
+    monkeypatch.setattr("sys.argv", ["trace_easm", "monitor", "--domain", "au.bank.in", "--every", "0", "--full-every", "1", "--rounds", "1"])
+    M.main()
+    out = capsys.readouterr().out
+    assert "quick-check interval raised to 5 min" in out and "full-scan interval raised to 30 min" in out and calls == [1]
+
+
+def test_quick_recheck_uses_previous_assets_only(lab):
+    """Quick mode: no certificate search, no look-alike sweep, threat intel carried over; changes still detected."""
+    src, log, outside = lab
+    full = run(src, Scope.load("scopes/local-lab.yaml"), scan_id="f1", mode="live")
+    full["threat_intel"]["leads"] = [{"id": "ti:x", "status": "Lead", "title": "kept lead", "kind": "phishing", "severity": "Low",
+                                      "confidence": 0.5, "asset": None, "mentions": [], "sources": []}]
+    src2 = L.LiveSource(pause=0, quick_from=full)
+    src2.req_pause = 0
+    src2.lab_running = lambda t: t.rsplit(":", 1)[1] in {"18081", "18082", "18083"}   # uat went away
+    q = run(src2, Scope.load("scopes/local-lab.yaml"), prev=full, scan_id="q1", mode="live")
+    assert q["scan_kind"] == "quick" and q["summary"]["scan_kind"] == "quick"
+    assert any("quick re-check" in c for c in q["collection"]["certificate_search"])
+    assert q["threat_intel"]["leads"][0]["title"] == "kept lead"
+    assert "uat.trace-lab.internal" in {c["target"] for c in q["changes"] if c["type"] == "removed_asset"}
+    assert outside == []
+
+
+def test_monitor_lab_runs_full_then_quick_back_to_back(monkeypatch, capsys, tmp_path):
+    from trace_easm import __main__ as M, store
+    monkeypatch.setattr(store, "DB", tmp_path / "y.db")
+    kinds = []
+
+    def fake_run(source, scope, prev=None, scan_id="", mode="live"):
+        kinds.append("quick" if source.quick else "full")
+        return {"scan_id": scan_id, "summary": {"assets": 4, "duration_s": 1}, "changes": [], "baseline_note": None,
+                "mode": "live", "engine_version": M.ENGINE_VERSION, "seed_domains": scope.seed_domains}
+    monkeypatch.setattr(M, "run", fake_run)
+    monkeypatch.setattr(M.store, "previous_live", lambda seeds: ({"engine_version": M.ENGINE_VERSION, "assets": []} if kinds else None))
+    monkeypatch.setattr(M.store, "save_scan", lambda *a, **k: None)
+    monkeypatch.setattr("sys.argv", ["trace_easm", "monitor", "--live", "scopes/local-lab.yaml", "--every", "0", "--full-every", "60", "--rounds", "3"])
+    M.main()
+    assert kinds == ["full", "quick", "quick"]                       # back-to-back is allowed for the team's own lab
+
+
+def test_lab_names_never_reach_public_dns_even_when_a_host_disappears(lab):
+    src, log, outside = lab                      # the fixture makes any public DNS lookup fail loudly
+    first = run(src, Scope.load("scopes/local-lab.yaml"), scan_id="a1", mode="live")
+    src.running.discard("18084")                 # uat container stopped
+    second = run(src, Scope.load("scopes/local-lab.yaml"), prev=first, scan_id="a2", mode="live")
+    assert "uat.trace-lab.internal" in {c["target"] for c in second["changes"] if c["type"] == "removed_asset"}
+    assert not second["collection"]["dns_unconfirmed"]
+
+
+def test_quick_check_of_unchanged_target_reports_nothing_and_sends_no_page_requests(lab):
+    src, log, outside = lab
+    full = run(src, Scope.load("scopes/local-lab.yaml"), scan_id="f", mode="live")
+    n_before = len(log)
+    q_src = L.LiveSource(pause=0, quick_from=full)
+    q_src.req_pause = 0
+    q_src.lab_running = src.lab_running
+    q = run(q_src, Scope.load("scopes/local-lab.yaml"), prev=full, scan_id="q", mode="live")
+    assert len(log) == n_before                                  # DNS only: not one web request
+    assert q["changes"] == []                                    # nothing changed, nothing reported
+    key = lambda r: (sorted((a["host"], a["environment"], (a.get("prod_twin") or {}).get("twin_of")) for a in r["assets"]),
+                     sorted((c["cve"], c["host"], c["verdict"]) for c in r["cves"]),
+                     sorted((t["host"], t["product"], t["version"]) for t in r["technologies"]),
+                     r["summary"]["attack_paths"])
+    assert key(q) == key(full)
+
+
+def test_reserved_domain_scan_sends_no_certificate_or_keyword_queries(monkeypatch):
+    sent = []
+    monkeypatch.setattr("httpx.get", lambda *a, **k: sent.append((a, k)) or (_ for _ in ()).throw(AssertionError("network")))
+    src = L.LiveSource(pause=0)
+    src.ct_backoff = 0
+    run(src, Scope.quick("demo-bank.internal"), scan_id="r", mode="live")
+    assert sent == []

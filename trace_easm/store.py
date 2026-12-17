@@ -22,6 +22,9 @@ def _conn():
                  summary TEXT, result TEXT)""")
     c.execute("""CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, scan_id TEXT, target TEXT,
                  label TEXT, note TEXT, created_at TEXT)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS monitors (label TEXT PRIMARY KEY, every_min REAL, state TEXT,
+                 next_at REAL, seen_at REAL)""")
+    c.execute("CREATE TABLE IF NOT EXISTS monitor_stop_requests (label TEXT PRIMARY KEY, at REAL)")
     return c
 
 
@@ -37,6 +40,66 @@ def list_scans() -> list[dict]:
         rows = c.execute("SELECT id, created_at, mode, label, summary FROM scans ORDER BY created_at, id").fetchall()
     return [{"id": r["id"], "created_at": r["created_at"], "mode": r["mode"], "label": r["label"],
              "summary": json.loads(r["summary"])} for r in rows]
+
+
+def monitor_heartbeat(label: str, every_min: float, state: str, next_at: float | None) -> None:
+    """Called every few seconds by a running 'monitor' so the dashboard can show it as live."""
+    with _conn() as c:
+        c.execute("INSERT OR REPLACE INTO monitors VALUES (?,?,?,?,?)", (label, every_min, state, next_at, time.time()))
+
+
+def monitor_stop(label: str) -> None:
+    with _conn() as c:
+        c.execute("DELETE FROM monitors WHERE label=?", (label,))
+
+
+def request_monitor_stop(label: str) -> None:
+    """Asks a running monitor (started from the dashboard or a terminal) to stop after its current check."""
+    with _conn() as c:
+        c.execute("INSERT OR REPLACE INTO monitor_stop_requests VALUES (?,?)", (label, time.time()))
+
+
+def take_stop_request(label: str) -> bool:
+    with _conn() as c:
+        hit = c.execute("SELECT 1 FROM monitor_stop_requests WHERE label=?", (label,)).fetchone()
+        if hit:
+            c.execute("DELETE FROM monitor_stop_requests WHERE label=?", (label,))
+    return bool(hit)
+
+
+def active_monitors(max_age: float = 90) -> dict:
+    """Monitors that reported in the last max_age seconds (a crashed monitor drops off by itself)."""
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM monitors WHERE seen_at > ?", (time.time() - max_age,)).fetchall()
+    return {r["label"]: {"every_min": r["every_min"], "state": r["state"], "next_at": r["next_at"]} for r in rows}
+
+
+def delete_scans(ids: list[str]) -> list[str]:
+    """Delete the given scans (and their feedback). Returns the ids that existed."""
+    gone = []
+    with _conn() as c:
+        for i in ids:
+            if c.execute("DELETE FROM scans WHERE id=?", (i,)).rowcount:
+                c.execute("DELETE FROM feedback WHERE scan_id=?", (i,))
+                gone.append(i)
+    return gone
+
+
+def prune_keep_latest(dry_run: bool = False) -> dict:
+    """Keep only the newest live scan of each target (same label); lab replays are never touched."""
+    keep, remove = {}, []
+    for sc in sorted(list_scans(), key=lambda x: (x["created_at"], x["id"])):
+        if sc["mode"] != "live":
+            continue
+        if sc["label"] in keep:
+            remove.append(keep[sc["label"]])
+        keep[sc["label"]] = sc
+    if not dry_run and remove:
+        with _conn() as c:
+            for sc in remove:
+                c.execute("DELETE FROM scans WHERE id=?", (sc["id"],))
+                c.execute("DELETE FROM feedback WHERE scan_id=?", (sc["id"],))
+    return {"kept": [k["id"] for k in keep.values()], "removed": [r["id"] for r in remove]}
 
 
 def get_scan(scan_id: str) -> dict | None:

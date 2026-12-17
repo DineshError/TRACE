@@ -19,6 +19,7 @@ local_lab:
   portal.trace-lab.internal: "127.0.0.1:18082"    # nginx 1.18.0, NetBanking login
   status.trace-lab.internal: "127.0.0.1:18083"    # Grafana 8.2.0, not in the inventory
   uat.trace-lab.internal: "127.0.0.1:18084"       # nginx 1.18.0, forgotten UAT copy of the portal
+  dev.trace-lab.internal: "127.0.0.1:18085"       # off by default; 'local_lab.sh add-dev' starts it during monitoring
 inventory:                 # what the "bank" knows about; status and uat must be discovered
   - www.trace-lab.internal
   - portal.trace-lab.internal

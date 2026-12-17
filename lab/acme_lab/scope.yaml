@@ -13,6 +13,10 @@ inventory:               # hosts the organisation already knows about
   - docs.acme-lab.example
   - status.acme-lab.example
   - auth.acme-lab.example
+# Fictional lab only: replay the recorded public pages of look-alike and decoy
+# domains so attribution can be measured. Real scans keep this false: TRACE then
+# never sends a request to a host outside the authorised domains.
+public_fetch_outside_scope: true
 active_checks:
   enabled: true          # HTTP, port and safe probe checks, only on hosts proven in scope
   allow_apexes: [acme-lab.example, acme-legacy.example]
