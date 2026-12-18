@@ -69,6 +69,9 @@ def _scan(scan_id: str) -> dict:
     res = store.get_scan(scan_id)
     if not res:
         raise HTTPException(404, f"No scan {scan_id}")
+    if "compliance" not in res:          # scans saved before the mapping existed
+        from .engines import compliance
+        res["compliance"] = compliance.assess(res)
     return res
 
 
@@ -299,7 +302,8 @@ def monitors():
             row["lab_running"] = _port_open(LAB_PORTS["www"])
             row["dev_running"] = _port_open(LAB_PORTS["dev"])
         out.append(row)
-    return {"controls": os.environ.get("TRACE_DEMO_CONTROLS", "1") != "0", "monitors": out}
+    from . import notify
+    return {"controls": os.environ.get("TRACE_DEMO_CONTROLS", "1") != "0", "monitors": out, "alert_channels": notify.channels()}
 
 
 @app.post("/api/monitors/{key}/start")

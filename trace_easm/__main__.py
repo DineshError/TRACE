@@ -18,7 +18,7 @@ import json
 import os
 from pathlib import Path
 
-from . import store
+from . import notify, store
 from .pipeline import ENGINE_VERSION, run
 from .scope import Scope
 
@@ -54,12 +54,25 @@ def main():
     k = sub.add_parser("scans", help="list saved scans, or clean up old ones")
     k.add_argument("--keep-latest", action="store_true", help="delete older live scans of each target (lab replays are kept)")
     k.add_argument("--delete", nargs="+", metavar="SCAN_ID", help="delete these scans, e.g. live_1 live_2")
+    sub.add_parser("notify-test", help="send a test alert to the configured Slack / Teams / email / webhook channels")
     v = sub.add_parser("serve")
     v.add_argument("--port", type=int, default=8000)
     v.add_argument("--host", default="127.0.0.1")
     a = ap.parse_args()
     if a.cmd == "monitor":
         return monitor(a)
+    if a.cmd == "notify-test":
+        ch = notify.channels()
+        if not ch:
+            print("No alert channel configured. Set TRACE_SLACK_WEBHOOK, TRACE_TEAMS_WEBHOOK, TRACE_ALERT_WEBHOOK "
+                  "or TRACE_SMTP_HOST + TRACE_ALERT_EMAIL_TO (see README, Alerts).")
+            return 1
+        out = notify.send([{"severity": "high", "detail": "Test: new shadow asset dev.example.internal (this is a test, nothing was found)"}],
+                          "test", "test", test=True)
+        print("sent to: " + (", ".join(out["sent"]) or "none"))
+        for f in out["failed"]:
+            print("failed: " + f)
+        return 0 if out["sent"] and not out["failed"] else 1
     if a.cmd == "scans":
         if a.delete:
             gone = store.delete_scans(a.delete)
@@ -175,6 +188,12 @@ def monitor(a):
                   f"{len(res['changes'])} changes, {len(alerts)} alerts" + (f" ({res['baseline_note']})" if res.get("baseline_note") else ""))
             for c in alerts:
                 print(f"  ALERT [{c['severity']}] {c['detail']}")
+            if alerts and notify.channels():
+                out = notify.send(alerts, ", ".join(scope.seed_domains), res["scan_id"])
+                if out["sent"]:
+                    print(f"  alerts sent to {', '.join(out['sent'])}")
+                for f in out["failed"]:
+                    print(f"  could not send alert: {f}")
             if a.rounds and n >= a.rounds:
                 return
             # "Back-to-back" (--every 0, own lab only) still leaves a 5 s breather: a lab check takes

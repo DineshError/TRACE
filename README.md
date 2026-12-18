@@ -154,6 +154,44 @@ bash scripts/local_lab.sh add-dev                                               
 
 Within a minute the dashboard pops up "New shadow asset dev.trace-lab.internal, classified Development" and its CVE. Lab hosts only exist while their container runs, so `remove-dev` makes it disappear again. Lab names are answered locally and never sent to public DNS.
 
+### Regulatory mapping (RBI and CERT-In)
+
+The **Compliance** page maps every finding to the baseline control it is evidence for, under Chapter V of the *RBI Cybersecurity, Technology: Risk, Resilience and Assurance Framework Directions, 2026* (the Small Finance Banks version applies to AU today; the Commercial Banks version has the same Chapter V sections). For example: shadow assets under **A. Inventory Management of Information Assets**, public test servers under **I. Application Security Life Cycle** (development, test and production must be segregated), applicable CVEs under **K. Patch, Vulnerability and Change Management** (CISA KEV ones through the emergency patch process), takeovers and vendor risk under **Q. Third-Party Arrangements**, leaked credentials under **L. User Access Control / Management**, look-alike domains under **O** and **V**.
+
+Corroborated leaks also raise a **"check for reportable incidents now"** box: CERT-In's Directions of 28 April 2022 require listed incidents to be reported within 6 hours of noticing them, and the RBI Directions require reporting within six hours of detection on DAKSH. The mapping is in the report and in Ask TRACE ("which RBI controls have gaps?").
+
+This is outside-in evidence, not a compliance audit: a finding points to a possible gap; no finding means nothing was seen from the internet, never that the control is met. Section letters and titles were checked against the official texts on rbi.org.in.
+
+### Alerts to Slack, Teams or email
+
+The monitor sends each scan's high and medium alerts to your own team's channels. Set any of these (never commit them; a webhook URL is a secret):
+
+```bash
+export TRACE_SLACK_WEBHOOK=https://hooks.slack.com/services/...        # Slack incoming webhook
+export TRACE_TEAMS_WEBHOOK=https://...                                  # Teams Workflows: "Post to a channel when a webhook request is received"
+export TRACE_ALERT_WEBHOOK=https://...                                  # any other endpoint, JSON
+export TRACE_SMTP_HOST=smtp.example.com TRACE_SMTP_USER=... TRACE_SMTP_PASSWORD=... TRACE_ALERT_EMAIL_TO=soc@example.com
+export TRACE_ALERT_MIN=high                                             # optional: only high alerts (default: high and medium)
+export TRACE_DASHBOARD_URL=https://...                                  # optional: link back to the dashboard
+python -m trace_easm notify-test                                        # sends one test alert
+```
+
+Only https webhooks are accepted, alert text already has secrets masked, a failed send is printed without the webhook URL and never stops monitoring, and the Live monitoring panel shows which channels are on. In Codespaces, store these as Codespaces secrets.
+
+### Explainable AI
+
+Every decision can be traced to evidence. The **Explainable AI** page shows what the ownership model learned (its weights), model cards for every model, and the shadow assets a single signal could change. Each host's drawer shows:
+
+- **Why it is ours:** exact SHAP values for the logistic regression (each signal's weight times how far this host is from the average host, in log-odds), from the average host's score to the final calibrated confidence.
+- **What would change the verdict:** counterfactuals that flip one signal and re-run the whole decision (model, ownership rule, calibration).
+- **Why this environment:** which rule decided, the words that pushed the text model, and its class probabilities.
+
+Each CVE says why it got its verdict and what evidence would change it. `tests/test_xai.py` checks that explanations are faithful: SHAP contributions add up to the model's score, and every what-if is a real re-run.
+
+### Ask TRACE (chat assistant)
+
+The **Ask TRACE** button opens a chat about the scan on screen: "give me a summary", "what should we fix first?", "why is uat-api flagged?", "why CVE-2021-42013?", "any leaked credentials?", "what changed?". Answers are built in the browser from the scan's own fields, with the source and a link to the view that proves them, so it also works on the static site and sends nothing anywhere. No language model is involved: it cannot invent facts, and it says so when a question is outside the scan.
+
 ### One-click demo controls
 
 The dashboard's **Live monitoring** button opens a panel with two targets:

@@ -182,6 +182,13 @@ def _has_link(f: dict) -> bool:
             or f["shared_asn"] == 1 or f["registrant_match"] == 1 or f["ns_match"] == 1 or f["page_similarity"] >= 0.5)
 
 
+def _say(k: str, v: float) -> str:
+    """A signal as it is for this host, not just its name."""
+    if k in ("page_similarity", "name_similarity"):
+        return f"{LABELS[k]} ({v:.2f})"
+    return LABELS[k] if v == 1 else (f"Not: {LABELS[k].lower()}" if v == -1 else f"{LABELS[k]}: no evidence")
+
+
 def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> dict:
     X, raw, evid = build_features(obs, scope, hosts)
     lf_rows = [labelling_functions(raw[i], obs["http"].get(h)) for i, h in enumerate(hosts)]
@@ -251,6 +258,55 @@ def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> di
             p_cal[i] = min(p_cal[i], 0.4)
     mean = X.mean(axis=0)
     shap = (X - mean) * clf.coef_[0]
+    base_logit = float(clf.intercept_[0] + mean @ clf.coef_[0])
+
+    def gate_of(f, h):
+        if f["apex_match"] == 1:
+            return "own_domain"
+        if h in scope.inventory:
+            return "inventory"
+        return "linked" if _has_link(f) else "name_only"
+
+    def score_of(f, h):
+        """The full decision for a feature profile: model, ownership rule, calibration."""
+        p = float(clf.predict_proba(np.array([[f[k] for k in FEATURES]]))[0, 1])
+        g = gate_of(f, h)
+        if g == "own_domain":
+            p = max(p, 0.95)
+        elif g == "name_only":
+            p = min(p, 0.4)
+        p = float(calibrate(np.array([p]), cal)[0])
+        if g == "own_domain":
+            p = max(p, 0.95)
+        elif g == "name_only":
+            p = min(p, 0.4)
+        return p
+
+    def what_if(f, h, now):
+        """Counterfactuals: flip each signal that is present (or missing) and re-run the decision."""
+        out = []
+        for k in FEATURES:
+            v = f[k]
+            if k in ("page_similarity", "name_similarity"):
+                if v < 0.3:
+                    continue
+                g, verb = dict(f, **{k: 0.0}), "were not similar"
+            elif v == 1:
+                g, verb = dict(f, **{k: 0.0}), "were not true"
+            elif v == -1:
+                g, verb = dict(f, **{k: 1.0}), "matched instead"
+            else:
+                continue
+            p = score_of(g, h)
+            if abs(p - now) >= 0.05:
+                out.append({"feature": k, "label": LABELS[k], "change": verb, "confidence": round(p, 3),
+                            "delta": round(p - now, 3), "flips": (p >= 0.5) != (now >= 0.5)})
+        return sorted(out, key=lambda d: -abs(d["delta"]))[:4]
+
+    RULE_TEXT = {"own_domain": "Under the organisation's own registered domain, so ownership is at least 95%",
+                 "inventory": "Listed in the customer inventory",
+                 "linked": "At least one independent ownership link, so the model score is used as is",
+                 "name_only": "Only the name links it to the organisation, so ownership is capped at 40%"}
     out = []
     for i, h in enumerate(hosts):
         contrib = sorted(((LABELS[FEATURES[j]], float(shap[i, j])) for j in range(len(FEATURES))), key=lambda t: -t[1])
@@ -261,10 +317,21 @@ def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> di
                     "against": ([("Only the name links it to the organisation (no shared certificate, network, registrant, DNS or page)", -1.0)]
                                 if gate[i] == "name_only" else []) + [(n, round(v, 3)) for n, v in contrib[::-1] if v < -0.01][:3],
                     "ownership_rule": gate[i],
+                    "explain": {"method": "Exact SHAP values for a linear model: each signal's weight times how far this host is from the average host, in log-odds",
+                                "base": round(float(1 / (1 + np.exp(-base_logit))), 3),
+                                "model_score": round(float(clf.predict_proba(X[i:i + 1])[0, 1]), 3),
+                                "contributions": [[_say(FEATURES[j], raw[i][FEATURES[j]]), round(float(shap[i, j]), 3)] for j in
+                                                  sorted(range(len(FEATURES)), key=lambda j: -abs(shap[i, j])) if abs(shap[i, j]) >= 0.01],
+                                "rule": RULE_TEXT[gate[i]], "final": 1.0 if known else round(float(p_cal[i]), 3),
+                                "what_if": [] if known else what_if(raw[i], h, float(p_cal[i])),
+                                "links": sum(1 for k in FEATURES if k not in ("apex_match", "page_similarity", "name_similarity") and raw[i][k] == 1)
+                                + (1 if raw[i]["page_similarity"] >= 0.5 else 0)},
                     "labelling_votes": {k: int(v) for k, v in lf_rows[i].items() if v != 0},
                     "evidence": [x.to_dict() for x in evid[i]]})
     model = {"type": "LogisticRegression on weak labels",
              "coefficients": {FEATURES[j]: round(float(clf.coef_[0][j]), 3) for j in range(len(FEATURES))},
              "labelling_function_weights": {lf_names[j]: round(float(lf_w[j]), 3) for j in range(len(lf_names))},
+             "intercept": round(float(clf.intercept_[0]), 3),
+             "feature_labels": {k: LABELS[k] for k in FEATURES},
              "calibrated": cal is not None}
     return {"hosts": out, "model": model}

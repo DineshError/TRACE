@@ -141,7 +141,8 @@ def reason(techs: list[dict], obs: dict) -> list[dict]:
             out.append({"key": f"{cve['id']}@{tech['host']}", "cve": cve["id"], "host": tech["host"], "product": tech["product"],
                         "product_name": tech["name"], "version": v, "summary": cve["summary"], "cvss": cve["cvss"],
                         "epss": cve["epss"], "kev": cve["kev"], "verdict": verdict, "confidence": round(conf, 3),
-                        "preconditions": checks, "evidence_gap": gap, "fix": cve["fix"], "effort": cve["effort"]})
+                        "preconditions": checks, "evidence_gap": gap, "fix": cve["fix"], "effort": cve["effort"],
+                        "explain": _explain_verdict(verdict, checks, refuted, unknown, cve)})
     order = {"Applicable": 0, "Likely": 1, "Unknown": 2, "Not applicable": 3}
     return sorted(out, key=lambda c: (order[c["verdict"]], -c["cvss"], c["key"]))
 
@@ -159,3 +160,18 @@ def naive_matches(techs: list[dict]) -> list[str]:
 
 
 __all__ = ["reason", "naive_matches", "vcmp"]
+
+
+def _explain_verdict(verdict, checks, refuted, unknown, cve) -> dict:
+    """Why this verdict, and the smallest change in evidence that would change it."""
+    met = [c["text"].rstrip(".") for c in checks if c["status"] == "met"]
+    if verdict == "Not applicable":
+        why = "Ruled out by a failed condition: " + refuted[0]["text"].rstrip(".") + ". Evidence: " + refuted[0].get("evidence", "")
+        change = "It would count only if that condition became true, for example after a downgrade or a configuration change"
+    elif verdict == "Applicable":
+        why = "Every required condition is met: " + "; ".join(met)
+        change = "Stops applying after the fix: " + cve["fix"]
+    else:
+        why = ("Met so far: " + "; ".join(met)) if met else "No required condition could be checked from outside"
+        change = "Becomes Applicable if confirmed, Not applicable if refuted: " + "; ".join(c["text"].rstrip(".") for c in unknown)
+    return {"why": why, "would_change": change}

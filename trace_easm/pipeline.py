@@ -109,7 +109,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
                        "sources": cands.get(h, []), "predicted": h in pred["hits"],
                        "reasons": a["reasons"], "against": a["against"], "labelling_votes": a["labelling_votes"],
                        "evidence": a["evidence"], "environment": env["environment"], "env_confidence": env["confidence"],
-                       "env_cues": env["cues"], "ip": (obs["dns"].get(h) or {}).get("A", [None])[0] if (obs["dns"].get(h) or {}).get("A") else None,
+                       "env_cues": env["cues"], "explain": a["explain"], "env_explain": env["explain"], "ip": (obs["dns"].get(h) or {}).get("A", [None])[0] if (obs["dns"].get(h) or {}).get("A") else None,
                        "title": (obs["http"].get(h) or {}).get("title", ""),
                        "page_fetched": h in obs["http"],
                        "internal_ip": bool((obs["dns"].get(h) or {}).get("A")) and not getattr(scope, "local_lab", None)
@@ -128,7 +128,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         for a in assets:
             pa = carried.get(a["host"])
             if pa:
-                for k in ("environment", "env_confidence", "env_cues", "prod_twin", "title", "page_fetched"):
+                for k in ("environment", "env_confidence", "env_cues", "env_explain", "prod_twin", "title", "page_fetched"):
                     if k in pa:
                         a[k] = pa[k]
                 a["carried_from"] = prev.get("scan_id")
@@ -238,4 +238,6 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "historical_names": len(historical), "dangling_cnames": len(third.get("dangling", [])),
         "duration_s": round(sum(timings.values()), 2), "scan_kind": "quick" if quick else "full",
     }
+    from .engines import compliance
+    result["compliance"] = compliance.assess(result)
     return result

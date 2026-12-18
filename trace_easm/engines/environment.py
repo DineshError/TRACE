@@ -102,8 +102,34 @@ def classify(host: str, http: dict | None) -> dict:
             else:   # nothing was fetched: say so instead of describing a page we never saw
                 conf = min(conf, 0.3)
                 cues.append("no environment token in the name; no page fetched, so assumed " + best.lower())
+    if rule and label == rule and best == rule:
+        decided = f'Hostname token and page text agree on {rule}'
+    elif rule and label == rule:
+        decided = f'Hostname token decides ({rule}); the page text was unsure'
+    elif rule:
+        decided = f'Page text overrides the hostname token ({label})'
+    elif any(c.startswith("weak sign") for c in cues) or (label == "Production" and best != "Production"):
+        decided = "Page signals too weak, so production is assumed"
+    else:
+        decided = f"Page text model ({label})" if http else "Nothing fetched; default assumption"
     return {"environment": label, "confidence": round(conf, 3), "cues": cues[:4],
-            "text_model": {c: round(float(p), 3) for c, p in zip(classes, probs)}}
+            "text_model": {c: round(float(p), 3) for c, p in zip(classes, probs)},
+            "explain": {"decided_by": decided, "terms": top_terms(doc, best) if http else [],
+                        "term_class": best,
+                        "probabilities": sorted(([c, round(float(p), 3)] for c, p in zip(classes, probs)), key=lambda t: -t[1])[:3]}}
+
+
+def top_terms(doc: str, cls: str, k: int = 5) -> list:
+    """Words in this page that pushed the text model towards a class: tf-idf value times the class weight."""
+    m = model()
+    vec, clf = m.steps[0][1], m.steps[-1][1]
+    x = vec.transform([doc])
+    ci = list(clf.classes_).index(cls)
+    w = clf.coef_[ci]
+    names = vec.get_feature_names_out()
+    contrib = [(names[j], float(x[0, j] * w[j])) for j in x.nonzero()[1]]
+    contrib = [c for c in contrib if c[1] > 0.01]
+    return [[t.replace("hdr_", "header "), round(v, 3)] for t, v in sorted(contrib, key=lambda c: -c[1])[:k]]
 
 
 def prod_twins(assets: list[dict], http: dict, threshold: float = 0.55) -> dict[str, dict]:

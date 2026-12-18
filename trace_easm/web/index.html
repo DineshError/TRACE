@@ -111,6 +111,8 @@ h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button,select{font:inher
     <button role="tab" data-view="intel" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl">Threat intel</span><span class="cnt" id="n-intel"></span></button>
     <button role="tab" data-view="graph" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7 7.5 10.5 16M17 7.5 13.5 16M7.5 6h9"/></svg><span class="lbl">Attack graph</span></button>
     <button role="tab" data-view="remediation" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="lbl">Remediation</span></button>
+    <button role="tab" data-view="compliance" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span class="lbl">Compliance</span><span class="cnt" id="n-comp"></span></button>
+    <button role="tab" data-view="xai" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span class="lbl">Explainable AI</span></button>
     <button role="tab" data-view="benchmark" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lbl">Benchmark</span></button>
   </nav>
   <div class="sidefoot">
@@ -404,6 +406,22 @@ details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding
 </div>
 </section>
 
+<section id="compliance" class="view" hidden>
+<div class="vh"><p id="cmpintro"></p></div>
+<div class="cmptiles" id="cmptiles"></div>
+<div id="cmpinc"></div>
+<div id="cmplist"></div>
+<p class="note" id="cmpsrc" style="margin-top:14px"></p>
+</section>
+<section id="xai" class="view" hidden>
+<div class="vh"><p>Every decision TRACE makes can be traced back to evidence. Each model below says what it decides, what it looks at and how you can check it. Click any host or CVE elsewhere in the console to see its own explanation.</p></div>
+<div class="b2">
+  <div class="card"><h3>What the ownership model learned</h3><p class="note" style="margin:0 0 8px">Weights of the logistic regression on this scan (log-odds). Green raises the chance a host belongs to the organisation, red lowers it.</p><div id="xweights"></div></div>
+  <div class="card"><h3>Explain a decision</h3><p class="note" style="margin:0 0 8px">Shadow assets, those a single signal could change first. Open one to see the signal-by-signal breakdown and what would change the verdict.</p><div id="xhosts"></div></div>
+</div>
+<h3 class="xsec" style="margin:22px 0 10px;font-size:13px;letter-spacing:.12em;color:var(--muted)">MODEL CARDS</h3>
+<div class="xcards" id="xcards"></div>
+</section>
 <section id="benchmark" class="view" hidden>
 <style>
 .bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px}
@@ -445,6 +463,23 @@ details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding
 .evi .r{font-family:var(--mono);font-size:12px;word-break:break-word;margin-top:3px;color:#C6E4D8}
 .evi .t{color:var(--dim);font-size:11.5px;margin-top:3px}
 .ft{display:grid;grid-template-columns:1fr 80px 48px;gap:8px;align-items:center;font-size:12.5px;margin:6px 0}
+.wf{display:grid;grid-template-columns:minmax(0,1fr) 120px 52px;gap:8px;align-items:center;font-size:12.5px;margin:5px 0}
+.wf .z{position:relative;height:8px;background:#0c211b;border-radius:4px}.wf .z:before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--line2)}
+.wf .z i{position:absolute;top:0;height:100%;border-radius:4px}.wf .pos{background:var(--green)}.wf .neg{background:var(--red)}
+.wf .mono{text-align:right;color:var(--muted)}
+.xsteps{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;margin:6px 0 10px}.xsteps b{font-family:var(--mono);color:var(--ink)}.xsteps span.a{color:var(--muted)}
+.xwi{margin:6px 0 0;padding-left:16px;font-size:12.5px}.xwi li{margin:3px 0}
+.xterm{display:inline-block;font-family:var(--mono);font-size:11.5px;padding:2px 7px;margin:2px 4px 2px 0;border-radius:6px;background:#0c211b;border:1px solid var(--line)}
+.xbox{margin-top:12px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:rgba(46,230,166,.04);font-size:13px}.xbox b{color:var(--accent)}
+.cmptiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.cmptile{padding:16px 18px}.cmptile b{display:block;font-family:var(--mono);font-size:34px;line-height:1.1}.cmptile span{color:var(--muted);font-size:13px}
+.cmpinc{border:1px solid rgba(251,90,114,.5);background:rgba(34,8,14,.94);border-radius:12px;padding:14px 16px;margin-bottom:16px}.cmpinc h3{margin:0 0 6px;color:#FFD5DC}.cmpinc li{margin:4px 0;font-size:13px}
+.cmprow{margin-bottom:10px}.cmprow summary{display:grid;grid-template-columns:44px minmax(0,1fr) 120px 60px;gap:12px;align-items:center;cursor:pointer;list-style:none}
+.cmprow summary::-webkit-details-marker{display:none}.cmpsec{font-family:var(--mono);font-size:15px;color:var(--accent);font-weight:600}
+.cmprow .why{color:var(--muted);font-size:12.5px;margin:10px 0 6px}.cmprow ul{margin:0;padding-left:18px;font-size:12.5px}.cmprow li{margin:3px 0}
+.xcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.xcard h3{margin:0 0 6px}.xcard dl{margin:0;display:grid;grid-template-columns:92px 1fr;gap:5px 10px;font-size:12.5px}.xcard dt{color:var(--muted)}.xcard dd{margin:0}
+.xh{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line)}.xh:last-child{border:0}
 .ft .bar{width:100%;margin:0}
 .fbtns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .fbmsg{font-size:12.5px;color:var(--green);margin-top:8px}
@@ -459,6 +494,26 @@ details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding
 @keyframes spin{to{transform:rotate(360deg)}}
 .toast{position:fixed;right:20px;bottom:20px;z-index:50;background:#05130F;border:1px solid rgba(46,230,166,.45);border-radius:10px;padding:12px 16px;max-width:360px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;gap:12px;align-items:center;animation:slide .25s ease-out}
 .toast[hidden]{display:none}
+.toast{bottom:84px}
+#chatbtn{position:fixed;right:20px;bottom:20px;z-index:60;display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:999px;border:1px solid rgba(46,230,166,.55);background:linear-gradient(180deg,#0d2b21,#071a14);color:var(--ink);font-weight:600;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.5)}
+#chatbtn[hidden]{display:none}#chatbtn:hover{border-color:var(--accent)}#chatbtn svg{color:var(--accent)}
+#chatpanel{position:fixed;right:20px;bottom:76px;z-index:61;width:420px;max-width:calc(100vw - 32px);height:600px;max-height:calc(100vh - 110px);display:flex;flex-direction:column;background:linear-gradient(180deg,#081a14,#04100c);border:1px solid var(--line2);border-radius:14px;box-shadow:0 16px 48px rgba(0,0,0,.6)}
+#chatpanel[hidden]{display:none}
+.chathead{display:flex;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}.chathead b{display:block;font-size:15px}.chathead span{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+#chatclose{margin-left:auto;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;align-self:flex-start}
+#chatlog{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.cm{max-width:92%;font-size:13px;line-height:1.5;padding:9px 12px;border-radius:12px}
+.cm.u{align-self:flex-end;background:rgba(46,230,166,.14);border:1px solid rgba(46,230,166,.35)}
+.cm.b{align-self:flex-start;background:#0b1f18;border:1px solid var(--line)}
+.cm.b ul{margin:6px 0 0;padding-left:18px}.cm.b li{margin:3px 0}.cm.b .mono{font-size:12px}
+.cm.b .src{display:block;margin-top:6px;font-size:11px;color:var(--muted)}
+.cacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cacts button,.csug button{font-size:11.5px;padding:4px 9px;border-radius:999px;border:1px solid var(--line2);background:none;color:var(--accent);cursor:pointer}
+.cacts button:hover,.csug button:hover{border-color:var(--accent)}
+.csug{display:flex;flex-wrap:wrap;gap:6px}
+#chatform{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
+#chatin{flex:1;min-width:0;background:#020a07;border:1px solid var(--line2);border-radius:8px;color:var(--ink);padding:9px 11px;font:inherit;font-size:13px}
+#chatin:focus{outline:none;border-color:var(--accent)}
 </style>
 <aside class="drawer" id="drawer" aria-label="Evidence" hidden>
   <div class="dh"><div><h3 id="dtitle"></h3><div class="sub" id="dsub"></div></div><button class="btn ghost" id="dclose" aria-label="Close evidence panel">Close</button></div>
@@ -466,6 +521,12 @@ details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding
 </aside>
 <div class="overlay" id="overlay" hidden><div class="scanbox" role="status" aria-live="polite"><h3>Running scan</h3><p class="note" style="margin:0 0 12px">Replaying recorded observations through every engine.</p><div id="stages"></div></div></div>
 <div class="toast" id="toast" hidden><span id="toasttxt"></span></div>
+<button id="chatbtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Ask TRACE about this scan"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 9.5h8M8 12.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Ask TRACE</span></button>
+<div id="chatpanel" role="dialog" aria-label="Ask TRACE" hidden>
+  <div class="chathead"><div><b>Ask TRACE</b><span>Answers come only from the scan on screen, worked out in your browser. Nothing is sent anywhere.</span></div><button id="chatclose" aria-label="Close">×</button></div>
+  <div id="chatlog" aria-live="polite"></div>
+  <form id="chatform" autocomplete="off"><input id="chatin" placeholder="Ask about this scan…" aria-label="Your question" maxlength="300"><button class="btn" type="submit">Ask</button></form>
+</div>
 <style>
 .alertbox{position:fixed;top:72px;right:22px;z-index:60;width:min(420px,calc(100vw - 44px));background:linear-gradient(180deg,#2a0f18,#170a10);border:1px solid rgba(251,90,114,.55);border-radius:12px;padding:14px 16px;box-shadow:0 10px 40px rgba(0,0,0,.55),0 0 0 3px rgba(251,90,114,.12);animation:fadein .25s ease-out both}
 .alertbox h4{margin:0 0 6px;font-size:14px;color:#FFD5DC;display:flex;align-items:center;gap:8px}.alertbox h4 .dot{background:var(--red);animation:pulse 1.4s infinite}
@@ -473,7 +534,7 @@ details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding
 #alertclose{margin-left:auto;background:none;border:0;color:#FFD5DC;font-size:20px;line-height:1;cursor:pointer;padding:0 2px}#alertclose:hover{color:#fff}
 </style>
 <div id="monpanel" role="dialog" aria-label="Live monitoring" hidden><h3>LIVE MONITORING<button id="monclose" aria-label="Close">×</button></h3><div id="moncards"></div>
-  <div class="monall"><button class="sbtn" id="monstartall">Start both</button><button class="sbtn ghost" id="monstopall">Stop both</button></div></div>
+  <p class="note" id="monchan" style="margin:0 0 10px"></p><div class="monall"><button class="sbtn" id="monstartall">Start both</button><button class="sbtn ghost" id="monstopall">Stop both</button></div></div>
 <div class="alertbox" id="alertbox" hidden role="alert"><h4><span class="dot"></span><span id="alerttitle">Alert</span><button id="alertclose" aria-label="Close alert">×</button></h4><ul id="alertlist"></ul></div>
 
 <script>
@@ -505,7 +566,7 @@ function countUp(el,to,suffix){if(RM){el.textContent=to+(suffix||'');return}var 
 
 /* ---------- drawer ---------- */
 var fbTarget=null;
-function openDrawer(o){
+function openDrawer(o){var cb=document.getElementById('chatbtn');if(cb)cb.hidden=true;if(!document.getElementById('chatpanel').hidden)chatOpen(false);
   $('#dtitle').textContent=o.title;$('#dsub').textContent=o.sub||'';var h='';
   if(o.rows)h+='<dl class="kv">'+o.rows.map(function(r){return '<dt>'+esc(r[0])+'</dt><dd>'+r[1]+'</dd>'}).join('')+'</dl>';
   if(o.html)h+=o.html;
@@ -519,11 +580,27 @@ function openDrawer(o){
     postJSON('api/feedback',{scan_id:R.scan_id,target:fbTarget,label:lab}).then(function(){$('#fbmsg').textContent='Saved ('+lab+'). Used at the next model refit.'}).catch(function(e){$('#fbmsg').textContent='Could not save: '+e.message})})});
   if(o.after)o.after();
 }
-function closeDrawer(){$('#drawer').hidden=true}
+function closeDrawer(){$('#drawer').hidden=true;var cb=document.getElementById('chatbtn');if(cb)cb.hidden=false}
 $('#dclose').addEventListener('click',closeDrawer);document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDrawer()});
 
+function xaiOwnership(a){var e=a.explain;if(!e)return '';
+  var c=e.contributions.slice(0,7),mx=Math.max.apply(null,c.map(function(r){return Math.abs(r[1])}).concat([0.5]));
+  var h='<h4>Explain: why TRACE thinks this host is ours</h4><div class="xsteps"><span class="a">Average host</span><b>'+pct(e.base)+'</b><span class="a">→ signals →</span><b>'+pct(e.model_score)+'</b><span class="a">→ rule &amp; calibration →</span><b style="color:var(--accent)">'+pct(e.final)+'</b></div>';
+  h+=c.map(function(r){var w=Math.round(Math.abs(r[1])/mx*50);return '<div class="wf"><span>'+esc(r[0])+'</span><span class="z"><i class="'+(r[1]>=0?'pos':'neg')+'" style="'+(r[1]>=0?'left:50%':'right:50%')+';width:'+w+'%"></i></span><span class="mono">'+(r[1]>=0?'+':'')+r[1].toFixed(2)+'</span></div>'}).join('');
+  h+='<p class="note" style="margin:6px 0 0">'+esc(e.rule)+'. '+esc(e.method)+'.</p>';
+  if(a.known)return h;
+  h+='<div class="xbox"><b>What would change this verdict?</b>';
+  if(e.what_if&&e.what_if.length)h+='<ul class="xwi">'+e.what_if.map(function(w){return '<li>If “'+esc(w.label.toLowerCase())+'” '+esc(w.change)+', ownership would be <b>'+pct(w.confidence)+'</b> ('+(w.delta>0?'+':'')+Math.round(w.delta*100)+' pts'+(w.flips?', the verdict flips':'')+')</li>'}).join('')+'</ul>';
+  else h+='<p class="note" style="margin:4px 0 0">No single signal changes it: the decision rests on '+(e.links>1?e.links+' independent ownership links':'the organisation’s own registered domain')+'.</p>';
+  return h+'</div>'}
+function xaiEnv(a){var e=a.env_explain;if(!e)return '';
+  var h='<h4 style="margin-top:14px">Explain: why '+esc(a.environment)+'</h4><p class="note" style="margin:0 0 6px">'+esc(e.decided_by)+'.</p>';
+  if(e.terms&&e.terms.length)h+='<div>'+e.terms.map(function(t){return '<span class="xterm">'+esc(t[0])+' +'+t[1].toFixed(2)+'</span>'}).join('')+'</div><p class="note" style="margin:4px 0 0">Words on the page that pushed the text model towards '+esc(e.term_class)+'.</p>';
+  if(e.probabilities)h+='<p class="note" style="margin:4px 0 0">Text model: '+e.probabilities.map(function(p){return esc(p[0])+' '+pct(p[1])}).join(' · ')+'</p>';
+  return h}
 function assetDrawer(h){var a=asset(h);if(!a)return;var feats='';
-  if(a.reasons&&a.reasons.length){var mx=Math.max.apply(null,a.reasons.map(function(r){return r[1]}))||1;
+  if(a.explain){feats=xaiOwnership(a)+xaiEnv(a)}
+  else if(a.reasons&&a.reasons.length){var mx=Math.max.apply(null,a.reasons.map(function(r){return r[1]}))||1;
     feats='<h4>Why TRACE believes this is ours (SHAP)</h4>'+a.reasons.map(function(r){return '<div class="ft"><span>'+esc(r[0])+'</span><span class="bar"><i style="width:'+Math.round(r[1]/mx*100)+'%"></i></span><span class="mono">+'+r[1].toFixed(2)+'</span></div>'}).join('');
     if(a.against&&a.against.length)feats+='<p class="note" style="margin:6px 0 0">Against: '+a.against.map(function(r){return esc(r[0])}).join(', ')+'</p>'}
   var votes=Object.keys(a.labelling_votes||{}).map(function(k){return k.replace('LF_','')+' '+(a.labelling_votes[k]>0?'+':'−')}).join(', ');
@@ -641,7 +718,7 @@ function renderFindings(){var c=R.cves,cnt={Applicable:0,Likely:0,'Not applicabl
   var list=c.filter(function(x){return cfilter==='all'||x.verdict==='Applicable'||x.verdict==='Likely'});
   $('#cvelist').innerHTML=list.map(function(x,i){var f=R.findings.filter(function(y){return y.key===x.key})[0];
     var pre=x.preconditions.map(function(p){return '<li><span>'+chip(sym[p.status],x.verdict==='Not applicable'&&p.status==='met'?'c-grey':cl[p.status])+'</span><span>'+esc(p.text)+(p.required?'':' <span class="note">(optional)</span>')+'<span class="ev">'+esc(p.evidence)+'</span></span></li>'}).join('');
-    return '<details class="cve" style="--vc:'+VC[x.verdict]+'"'+(i===0?' open':'')+'><summary><div><div class="cid">'+x.cve+'</div><div class="cprod">'+esc(x.product_name+' '+(x.version||'(version unknown)'))+' on <span class="host">'+esc(x.host)+'</span></div></div><div class="badges">'+chip('CVSS '+x.cvss.toFixed(1),'c-grey')+chip('EPSS '+x.epss.toFixed(2),'c-grey')+(x.kev?chip('CISA KEV','c-red'):'')+verdictChip(x.verdict)+chip(pct(x.confidence)+' conf.','c-cyan')+'</div></summary><div class="cbody"><div><h4>Preconditions checked against evidence</h4><ul class="pre">'+pre+'</ul>'+(x.evidence_gap?'<div class="gap">'+esc(x.evidence_gap)+'</div>':'')+'<p class="note" style="margin:10px 0 0">Fix: '+esc(x.fix)+'</p></div><div><h4>Risk factors</h4>'+(f?factorsHtml(f):'<p class="note" style="margin:0">Not scored: '+(x.verdict==='Not applicable'?'the evidence rules this CVE out.':'needs more evidence.')+'</p>')+'</div></div></details>'}).join('');
+    return '<details class="cve" style="--vc:'+VC[x.verdict]+'"'+(i===0?' open':'')+'><summary><div><div class="cid">'+x.cve+'</div><div class="cprod">'+esc(x.product_name+' '+(x.version||'(version unknown)'))+' on <span class="host">'+esc(x.host)+'</span></div></div><div class="badges">'+chip('CVSS '+x.cvss.toFixed(1),'c-grey')+chip('EPSS '+x.epss.toFixed(2),'c-grey')+(x.kev?chip('CISA KEV','c-red'):'')+verdictChip(x.verdict)+chip(pct(x.confidence)+' conf.','c-cyan')+'</div></summary><div class="cbody"><div><h4>Preconditions checked against evidence</h4><ul class="pre">'+pre+'</ul>'+(x.explain?'<div class="xbox"><b>Why '+esc(x.verdict.toLowerCase())+':</b> '+esc(x.explain.why)+'<br><b>What would change it:</b> '+esc(x.explain.would_change)+'</div>':(x.evidence_gap?'<div class="gap">'+esc(x.evidence_gap)+'</div>':''))+'<p class="note" style="margin:10px 0 0">Fix: '+esc(x.fix)+'</p></div><div><h4>Risk factors</h4>'+(f?factorsHtml(f):'<p class="note" style="margin:0">Not scored: '+(x.verdict==='Not applicable'?'the evidence rules this CVE out.':'needs more evidence.')+'</p>')+'</div></div></details>'}).join('');
   var ex=R.findings.filter(function(f){return f.kind!=='cve'});
   $('#expolist').innerHTML=ex.map(function(f,i){return '<div class="expo"><div><b>'+esc(f.title)+'</b><div class="note host">'+esc(f.host)+'</div></div><button class="btn ghost" data-x="'+i+'">Risk '+Math.round(f.risk*100)+'</button></div>'}).join('');
   $$('#expolist [data-x]').forEach(function(b){var f=ex[+b.getAttribute('data-x')];var e=(R.exposures||[]).filter(function(x){return x.key===f.key})[0];b.addEventListener('click',function(){openDrawer({title:f.title,sub:f.host,html:'<h4>Risk factors</h4>'+factorsHtml(f),ev:e?e.evidence:[]})})})}
@@ -796,8 +873,37 @@ function renderBench(){if(!BM){$('#bmtiles').innerHTML='<div class="card empty">
   $('#bmtable').innerHTML=rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td class="mono"><b>'+esc(r[1])+'</b></td></tr>'}).join('');
   $('#bmcaveat').textContent=b.caveat}
 
+/* ---------- regulatory mapping (RBI Chapter V, CERT-In) ---------- */
+var CMPC={Gap:'c-red',Attention:'c-amber','No gap seen':'c-green'};
+function renderCompliance(){var c=R.compliance;
+  if(!c){$('#cmpintro').textContent='This scan was saved before the regulatory mapping existed. Run a new scan to see it.';$('#cmptiles').innerHTML=$('#cmpinc').innerHTML=$('#cmplist').innerHTML=$('#cmpsrc').innerHTML='';$('#n-comp').textContent='';return}
+  var F=c.framework,S=c.summary;$('#n-comp').textContent=S.gap||'';
+  $('#cmpintro').innerHTML='Each finding mapped to the baseline control it is evidence for, under the <b>'+esc(F.name)+'</b> ('+esc(F.part)+'). '+esc(F.caveat);
+  $('#cmptiles').innerHTML=[['Gap',S.gap,'controls with a high finding'],['Attention',S.attention,'controls with other findings'],['No gap seen',S.no_gap_seen,'nothing seen from outside']].map(function(t){return '<div class="card cmptile"><b style="color:'+(t[0]==='Gap'?'var(--red)':t[0]==='Attention'?'var(--amber)':'var(--green)')+'">'+t[1]+'</b><span>'+chip(t[0],CMPC[t[0]])+' '+esc(t[2])+'</span></div>'}).join('');
+  var I=c.incident_checks||[];
+  $('#cmpinc').innerHTML=I.length?'<div class="cmpinc"><h3>Check for reportable incidents now</h3><p class="note" style="margin:0 0 6px">'+esc(c.certin.rule)+'</p><ul>'+I.map(function(i){return '<li><b>'+esc(i.kind)+':</b> '+esc(i.title)+'. '+esc(i.check)+'</li>'}).join('')+'</ul></div>':'';
+  $('#cmplist').innerHTML=c.controls.map(function(x,i){return '<details class="card cmprow"'+(i===0&&x.count?' open':'')+'><summary><span class="cmpsec">'+esc(x.section)+'</span><span><b>'+esc(x.title)+'</b></span><span>'+chip(x.status,CMPC[x.status])+'</span><span class="mono" style="text-align:right">'+x.count+'</span></summary>'+
+    '<p class="why">'+esc(x.why)+'</p>'+(x.items.length?'<ul>'+x.items.slice(0,12).map(function(it){return '<li>'+chip(it.severity,it.severity==='high'?'c-red':it.severity==='medium'?'c-amber':'c-grey')+' <span class="mono">'+esc(it.host)+'</span> '+esc(it.what)+'</li>'}).join('')+'</ul>'+(x.items.length>12?'<p class="note">… and '+(x.items.length-12)+' more.</p>':''):'<p class="note">No finding from outside for this control.</p>')+'</details>'}).join('');
+  $('#cmpsrc').innerHTML='Sources: '+F.sources.map(function(u){return '<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(u.replace(/^https?:\/\//,''))+'</a>'}).join(' · ')+' · '+esc(c.certin.name)+'. '+esc(F.applies)+'.'}
+
+/* ---------- explainable AI ---------- */
+function renderXai(){var b=BM,m=R.attribution_model||{};
+  var C=[
+   ['Who owns this host?','Logistic regression, weak supervision','Certificates, analytics IDs, favicons, networks, registrant, name servers, page and name similarity','Exact SHAP value per signal, plus “what would change it” counterfactuals on every shadow asset',b?'Precision '+b.attribution.precision.toFixed(2)+' / recall '+b.attribution.recall.toFixed(2):'See Benchmark','A name alone is never enough: without an independent link, ownership is capped at 40%'],
+   ['How sure is it?','Isotonic calibration','The ownership model’s raw score','Calibrated so 90% means about 90%; measured with expected calibration error',b?'ECE '+b.calibration.ece_raw.toFixed(3)+' → '+b.calibration.ece_calibrated_loo.toFixed(3):'See Benchmark','Fitted on a small lab; refit with analyst feedback'],
+   ['Prod, UAT or dev?','TF-IDF + logistic regression, plus hostname rules','Host name tokens, page title, text, headers','Which rule decided, the words that pushed it, and the class probabilities',b?pct(b.environment.accuracy)+' accurate':'See Benchmark','No single weak clue (such as robots.txt) decides on its own'],
+   ['Which hidden names exist?','Naming-pattern model (environment × function)','Names the organisation already uses','Each predicted name shows its score and is confirmed by DNS before it counts',b?b.discovery.predictor_hits.length+' hidden hosts from '+b.discovery.predictor_queries+' lookups':'See Benchmark','Only proposes names; DNS decides'],
+   ['Does this CVE apply?','Precondition reasoning (deterministic)','Version, backports, ports, safe probes, page code','Every precondition with its evidence, why the verdict, and what evidence would change it',b?'False alerts '+b.cve.naive_version_matching.fp+' → '+b.cve.trace_reasoner.fp:'See Benchmark','Optional Claude on Amazon Bedrock only lists preconditions from public advisory text; it never decides'],
+   ['Is this leak about us?','Evidence-weighted entity resolution','Mentions in code, feeds and domain registrations','Each piece of evidence with its weight and source reliability (Admiralty scale)',b&&b.threat_intel?'Precision '+b.threat_intel.org_matching_scan_2.precision.toFixed(2)+' / recall '+b.threat_intel.org_matching_scan_2.recall.toFixed(2):'See Benchmark','Alerts need corroboration']];
+  $('#xcards').innerHTML=C.map(function(c){return '<div class="card xcard"><h3>'+esc(c[0])+'</h3><dl><dt>Model</dt><dd>'+esc(c[1])+'</dd><dt>Looks at</dt><dd>'+esc(c[2])+'</dd><dt>Explained by</dt><dd>'+esc(c[3])+'</dd><dt>Measured</dt><dd class="mono">'+esc(c[4])+'</dd><dt>Limit</dt><dd>'+esc(c[5])+'</dd></dl></div>'}).join('');
+  var W=m.coefficients||{},L=m.feature_labels||{},ks=Object.keys(W).sort(function(a,b){return Math.abs(W[b])-Math.abs(W[a])}),mx=Math.max.apply(null,ks.map(function(k){return Math.abs(W[k])}).concat([0.5]));
+  $('#xweights').innerHTML=ks.length?ks.map(function(k){var v=W[k],w=Math.round(Math.abs(v)/mx*50);return '<div class="wf"><span>'+esc(L[k]||k)+'</span><span class="z"><i class="'+(v>=0?'pos':'neg')+'" style="'+(v>=0?'left:50%':'right:50%')+';width:'+w+'%"></i></span><span class="mono">'+(v>=0?'+':'')+v.toFixed(2)+'</span></div>'}).join(''):'<p class="note">This scan has no model summary. Rerun it with the current TRACE version.</p>';
+  var S=R.assets.filter(function(a){return a.shadow}).sort(function(a,b){var wa=(a.explain&&a.explain.what_if||[]).length,wb=(b.explain&&b.explain.what_if||[]).length;return (wb>0)-(wa>0)||a.confidence-b.confidence}).slice(0,10);
+  $('#xhosts').innerHTML=S.length?S.map(function(a){return '<div class="xh"><span class="host">'+esc(a.host)+'</span><span>'+chip(pct(a.confidence)+' ours','c-cyan')+' <button class="btn ghost" data-xh="'+esc(a.host)+'">Explain</button></span></div>'}).join(''):'<p class="note">No shadow assets in this scan.</p>';
+  $$('#xhosts [data-xh]').forEach(function(b){b.addEventListener('click',function(){assetDrawer(b.getAttribute('data-xh'))})})}
+
 /* ---------- navigation, live status, scan runner ---------- */
-var VIEWS={overview:'Overview',assets:'Assets',apis:'API inventory',findings:'Vulnerabilities',vendors:'Third parties',intel:'Threat intelligence',graph:'Attack graph',remediation:'Remediation lab',benchmark:'Benchmark'};
+var VIEWS={overview:'Overview',assets:'Assets',apis:'API inventory',findings:'Vulnerabilities',vendors:'Third parties',intel:'Threat intelligence',graph:'Attack graph',remediation:'Remediation lab',compliance:'Compliance',xai:'Explainable AI',benchmark:'Benchmark'};
 function show(name){if(!VIEWS[name])name='overview';$$('.view').forEach(function(v){v.hidden=v.id!==name});
   $$('.nav button').forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-view')===name)});$('#vtitle').textContent=VIEWS[name];closeDrawer();
   try{if(location.hash!=='#'+name)history.replaceState(null,'','#'+name)}catch(e){}}
@@ -805,13 +911,14 @@ $$('.nav button').forEach(function(b){b.addEventListener('click',function(){show
 window.addEventListener('hashchange',function(){show(location.hash.slice(1))});
 setInterval(function(){$('#clock').textContent=new Date().toLocaleTimeString('en-GB',{timeZoneName:'short'})},1000);
 function setLive(){var d=$('#livedot');d.classList.toggle('static',!API);$('#livetxt').textContent=API?'Live · API connected':'Static demo · saved output'}
-function renderAll(){hl=null;applied={};if(SCANS)renderScanPicker();APEX='.'+((R.seed_domains||[])[0]||'acme-lab.example');
+var CHATORG=null;
+function renderAll(){hl=null;applied={};if(CHATORG!==R.organisation){CHATORG=R.organisation;var cl=document.getElementById('chatlog');if(cl)cl.innerHTML=''}if(SCANS)renderScanPicker();APEX='.'+((R.seed_domains||[])[0]||'acme-lab.example');
   $('#orgname').textContent=R.organisation+' · '+R.seed_domains.join(', ');$('#modechip').textContent=R.mode==='lab'?'Lab replay':'Live scan';
   $('#scanid').textContent=R.scan_id;$('#observed').textContent=fmtLocal(R.observed_at);$('#observed').title=R.observed_at.replace('T',' ').replace('Z',' UTC');
   $('#n-assets').textContent=R.assets.length;$('#n-apis').textContent=R.apis.length;$('#n-cves').textContent=R.summary.cve_flagged;$('#n-vendors').textContent=R.third_parties.length;$('#n-intel').textContent=(R.summary.intel_leads!=null?R.summary.intel_leads:'');
   $('#foot').textContent=(R.mode==='lab'?'Acme Lab is a fictional organisation on the reserved .example domain; scans replay recorded observations through the real engines. ':'')+'Modelled probabilities rank risk; they are not forecasts.';
   $('#nextscan').disabled=!API||SCANS.some(function(s){return s.id==='lab_scan_2'});$('#resetdemo').disabled=!API;setLive();
-  renderOverview();renderAssets();renderApis();renderFindings();renderVendors();renderIntel();renderGraph();renderRem();renderBench()}
+  renderOverview();renderAssets();renderApis();renderFindings();renderVendors();renderIntel();renderGraph();renderRem();renderBench();renderXai();renderCompliance()}
 function boot(sel){return loadScans().then(function(s){SCANS=s;
     $('#scansel').innerHTML=s.map(function(x){return '<option value="'+esc(x.id)+'">'+esc((x.label||x.id)+(x.created_at?' · '+fmtLocal(x.created_at,true):''))+'</option>'}).join('');setTimeout(renderScanPicker,0);
     var id=sel||(s.length?s[s.length-1].id:'latest');$('#scansel').value=id;return Promise.all([loadScan(id),loadBench()])})
@@ -864,7 +971,7 @@ function buildReport(R){
   h+='<h2>3. Vulnerabilities that apply</h2><p class="muted">'+e((S.cve_candidates||0))+' version matches; '+e(ruled)+' ruled out by evidence (backports, missing preconditions).</p>'+
     table(['CVE','Host','Software','Verdict','Evidence / what would settle it','Fix'],cvesOn.map(function(c){return ['<span class="mono">'+e(c.cve)+'</span>'+(c.kev?' (KEV)':''),'<span class="mono">'+e(c.host)+'</span>',e(c.product_name+' '+(c.version||'')),e(c.verdict)+' ('+Math.round(c.confidence*100)+'%)',e(c.evidence_gap||c.preconditions.map(function(p){return p.text+': '+p.status}).join('; ')),e(c.fix)]}),live&&!Object.keys(pageHosts).length?'Not assessed: a passive scan does not read software versions.':'None.');
   h+='<h2>4. Exposures and misconfigurations</h2>'+table(['Finding','Host','Risk'],expo.slice(0,40).map(function(f){return [e(f.title),'<span class="mono">'+e(f.host)+'</span>',Math.round(f.risk*100)+'%']}));
-  h+='<h2>5. Non-production and shadow assets</h2>'+table(['Host','Environment','Address','Found by'],nonprod.slice(0,60).map(function(a){return ['<span class="mono">'+e(a.host)+'</span>',e(a.environment)+(a.prod_twin?' (copy of '+e(a.prod_twin.twin_of)+')':''),e((a.ip||'')+(a.internal_ip?' (private)':'')),e((a.sources||[]).slice(0,2).join(', '))]}),'No non-production host found.');
+  h+='<h2>5. Non-production and shadow assets</h2>'+table(['Host','Environment','Why ours / why this environment','Address'],nonprod.slice(0,60).map(function(a){var x=a.explain,top=x?(x.contributions.filter(function(c){return c[1]>0})[0]||[x.rule])[0]:'';return ['<span class="mono">'+e(a.host)+'</span>',e(a.environment)+(a.prod_twin?' (copy of '+e(a.prod_twin.twin_of)+')':''),e((top?top+' ('+Math.round(a.confidence*100)+'% ours)':'')+(a.env_explain?'; '+a.env_explain.decided_by:'')),e((a.ip||'')+(a.internal_ip?' (private)':''))]}),'No non-production host found.');
   h+='<h2>6. Third parties</h2>'+table(['Vendor','Category','Connects via','Assets','Risk'],(R.third_parties||[]).map(function(v){return [e(v.name),e(v.category),e((v.relations||[]).join(', ')),e((v.assets||[]).length||'domain-wide'),e(v.risk)]}));
   h+='<h2>7. Threat intelligence</h2><p class="muted">Matches are leads until corroborated by a second source or by TRACE&rsquo;s own scan. Passwords and secrets are never stored; identities are masked.</p>'+
     table(['Status','Lead','Confidence','Sources','Action'],leads.slice(0,40).map(function(l){return [e(l.status),e(l.title),Math.round(l.confidence*100)+'%',e(l.sources.map(function(s){return s.name}).join('; ')),e(l.action)]}))+
@@ -872,7 +979,10 @@ function buildReport(R){
   h+='<h2>8. Recommended remediation plan</h2>'+table(['Step','Fix','Effort (cumulative)','Modelled risk removed'],steps.map(function(s,i){return [i+1,e(s.title),e(s.cumulative_effort),Math.round(s.removed_share*100)+'%']}),'No fix needed for modelled attack paths.');
   h+='<h2>9. Guardrails applied</h2>'+table(['Decision','Count'],[['Allowed actions',allowed.length],['Refused actions (out of scope or no permission)',refused.length],[live?'Hosts that received web requests':'Hosts with recorded pages (replay, no requests made)',Object.keys(pageHosts).length]].map(function(r){return [e(r[0]),e(r[1])]}))+
     '<p class="muted">Certificate search: '+e((C.certificate_search||[]).join('; ')||'n/a')+'</p>';
-  h+='<h2>10. Notes and limits</h2><ul><li>Probabilities and risk percentages are modelled to rank work, not forecasts.</li>'+(live?'<li>Live results depend on DNS and certificate logs at scan time and vary slightly between runs.</li>':'<li>Acme Lab is a fictional organisation with recorded data and a known answer key, used to measure accuracy.</li>')+
+  if(R.compliance){var CP=R.compliance;h+='<h2>10. Regulatory mapping</h2><p class="muted">'+e(CP.framework.name)+', '+e(CP.framework.part)+'. '+e(CP.framework.caveat)+'</p>'+
+    table(['Section','Control','Status','Findings','Example'],CP.controls.map(function(x){return [e(x.section),e(x.title),e(x.status),e(x.count),x.items.length?'<span class="mono">'+e(x.items[0].host)+'</span> '+e(x.items[0].what):'']}))+
+    ((CP.incident_checks||[]).length?'<p><b>Check for reportable incidents:</b> '+e(CP.certin.rule)+'</p><ul>'+CP.incident_checks.map(function(i){return '<li>'+e(i.kind)+': '+e(i.title)+'</li>'}).join('')+'</ul>':'')}
+  h+='<h2>'+(R.compliance?'11':'10')+'. Notes and limits</h2><ul><li>Probabilities and risk percentages are modelled to rank work, not forecasts.</li>'+(live?'<li>Live results depend on DNS and certificate logs at scan time and vary slightly between runs.</li>':'<li>Acme Lab is a fictional organisation with recorded data and a known answer key, used to measure accuracy.</li>')+
     '<li>TRACE never sends exploit requests; a CVE marked Likely needs the asset owner to confirm the remaining preconditions.</li></ul>';
   h+='<p class="muted" style="margin-top:24px">Generated by TRACE on '+e(new Date().toISOString().slice(0,16).replace('T',' '))+' UTC.</p></body></html>';
   return h}
@@ -935,6 +1045,7 @@ function monRow(m){var on=m.active,stat;
   return h+'</div>'}
 function renderMon(){if(!API)return;if(!MON)return;var any=MON.monitors.filter(function(m){return m.active}).length;
   $('#mondot').classList.toggle('on',any>0);$('#moncount').textContent=any?any+' live':'';
+  var ch=MON.alert_channels||[];$('#monchan').textContent=ch.length?'Alerts are also sent to: '+ch.map(function(c){return {slack:'Slack',teams:'Microsoft Teams',email:'email',webhook:'webhook'}[c]||c}).join(', ')+'.':'Alerts show here only. Set a Slack, Teams or email channel to send them to your team (README, Alerts).';
   $('#monstartall').disabled=any===MON.monitors.length;$('#monstopall').disabled=any===0;
   if(!$('#monpanel').hidden)$('#moncards').innerHTML=MON.monitors.map(monRow).join('')}
 /* static site (GitHub Pages): no server, so nothing can be started; show what the panel does and how to run it */
@@ -967,6 +1078,98 @@ document.addEventListener('click',function(e){if(!document.body.contains(e.targe
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#monpanel').hidden)monOpen(false)});
 setInterval(function(){if(!$('#monpanel').hidden&&Object.keys(MONAT).length)renderMon()},1000);
 setInterval(function(){if($('#monpanel').hidden&&!document.hidden)loadMon()},10000);
+/* ---------- Ask TRACE: a chat assistant that answers from the scan on screen ----------
+   It runs in the browser, so it also works on the static site and sends nothing anywhere.
+   Every answer is built from the scan's own fields and ends with where to check it. */
+var CHAT_SUGGEST=['Give me a summary','What should we fix first?','Which RBI controls have gaps?','Which shadow assets did you find?','Which CVEs really apply?','Any leaked credentials?','What changed since the last scan?','How does the AI decide?'];
+var CHAT_SKIP={api:1,apis:1,www:1,docs:1,status:1,auth:1,shop:1,promo:1,report:1,reports:1,test:1,dev:1,uat:1,qa:1,mail:1,portal:1,sandbox:1,developers:1};
+function chatHost(q){var ql=q.toLowerCase(),best=null;
+  (R.assets||[]).forEach(function(a){var h=a.host.toLowerCase(),lab=h.split('.')[0];
+    if(ql.indexOf(h)>=0){if(!best||best.m<2||h.length>best.a.host.length)best={a:a,m:2};return}
+    if(best&&best.m===2)return;
+    if(CHAT_SKIP[lab]&&!/\b(host|server|about|on|for)\s+$/.test(ql.split(lab)[0]||''))return;
+    var re=new RegExp('(^|[^a-z0-9.-])'+lab.replace(/[.*+?^${}()|[\]\\-]/g,'\\$&')+'($|[^a-z0-9-])');
+    if(lab.length>=3&&re.test(ql)&&!best)best={a:a,m:1}});
+  return best&&best.a}
+function cList(items,max){max=max||6;var more=items.length-max;return '<ul>'+items.slice(0,max).join('')+'</ul>'+(more>0?'<span class="src">… and '+more+' more.</span>':'')}
+function cHost(h){return '<span class="mono">'+esc(h)+'</span>'}
+function chatAnswer(q){var ql=q.toLowerCase().trim(),S=R.summary||{},A=R.assets||[],C=R.cves||[],T=R.threat_intel||{},L=(T.leads||[]).filter(function(l){return l.status==='Corroborated'||l.status==='Lead'});
+  var has=function(re){return re.test(ql)};
+  var app=C.filter(function(c){return c.verdict==='Applicable'||c.verdict==='Likely'});
+  var cm=ql.match(/cve-\d{4}-\d{3,}/i);
+  if(cm){var id=cm[0].toUpperCase(),rows=C.filter(function(c){return c.cve===id});
+    if(!rows.length)return {h:'<b>'+esc(id)+'</b> was not matched to any software in this scan, so TRACE has nothing to say about it here.'};
+    return {h:rows.map(function(c){var x=c.explain||{};return '<b>'+esc(id)+'</b> on '+cHost(c.host)+': '+verdictChip(c.verdict)+' ('+pct(c.confidence)+' confidence)<br>'+esc(c.product_name+' '+(c.version||''))+' · CVSS '+c.cvss+(c.kev?' · in CISA KEV':'')+'<ul>'+(x.why?'<li><b>Why:</b> '+esc(x.why)+'</li>':'')+(x.would_change?'<li><b>What would change it:</b> '+esc(x.would_change)+'</li>':'')+'</ul>'}).join('<br>'),
+      src:'Precondition reasoning on collected evidence',acts:[{t:'Open Vulnerabilities',v:'findings'}]}}
+  if(!ql||has(/^(hi|hello|hey|help|what can you|who are you)/))return {h:'I answer questions about the scan on screen: assets, shadow and test servers, CVEs, vendors, leaks, attack paths, what to fix first and why TRACE decided something. Try one of these:',sug:CHAT_SUGGEST};
+  var host=chatHost(q);
+  if(host){var a=host,x=a.explain||{},cs=C.filter(function(c){return c.host===a.host&&c.verdict!=='Not applicable'}),
+      vs=(R.vendor_links||[]).filter(function(v){return v.host===a.host}),ex=(R.exposures||[]).filter(function(e){return e.host===a.host});
+    if(has(/cve|vuln|patch|exploit/))return {h:cs.length?'CVEs that apply or may apply on '+cHost(a.host)+':'+cList(cs.map(function(c){return '<li><b>'+esc(c.cve)+'</b> '+verdictChip(c.verdict)+' '+esc(c.product_name+' '+(c.version||''))+'</li>'})):'No CVE applies on '+cHost(a.host)+' in this scan.',src:'Vulnerabilities view',acts:[{t:'Open Vulnerabilities',v:'findings'},{t:'Explain this host',host:a.host}]};
+    var top=(x.contributions||[]).filter(function(c){return c[1]>0}).slice(0,3);
+    var h=cHost(a.host)+' is '+(a.known?'<b>in the known inventory</b>':'<b>'+pct(a.confidence)+' likely ours</b>'+(a.shadow?' and a <b>shadow asset</b> (not in the inventory)':''))+', classified <b>'+esc(a.environment)+'</b>.';
+    h+='<ul>';
+    if(!a.known&&top.length)h+='<li><b>Why ours:</b> '+top.map(function(c){return esc(c[0])}).join('; ')+'</li>';
+    if(x.rule)h+='<li><b>Rule:</b> '+esc(x.rule)+'</li>';
+    if(a.env_explain)h+='<li><b>Why '+esc(a.environment)+':</b> '+esc(a.env_explain.decided_by)+'</li>';
+    if(a.prod_twin)h+='<li><b>Production twin:</b> '+cHost(a.prod_twin.twin_of||'')+'</li>';
+    if(cs.length)h+='<li><b>CVEs:</b> '+cs.map(function(c){return esc(c.cve)+' ('+esc(c.verdict.toLowerCase())+')'}).join(', ')+'</li>';
+    if(ex.length)h+='<li><b>Exposures:</b> '+ex.map(function(e){return esc(e.title)}).join('; ')+'</li>';
+    if(vs.length)h+='<li><b>Vendors:</b> '+vs.map(function(v){return esc(v.vendor)}).join(', ')+'</li>';
+    if(x.what_if&&x.what_if.length){var w=x.what_if[0];h+='<li><b>What would change it:</b> if “'+esc(w.label.toLowerCase())+'” '+esc(w.change)+', ownership would be '+pct(w.confidence)+'</li>'}
+    return {h:h+'</ul>',src:'Ownership model (exact SHAP values) and environment classifier',acts:[{t:'Explain this host',host:a.host}]}}
+  if(has(/\bapis?\b|endpoint|graphql|swagger|openapi/)){var ap=R.apis||[];
+    return {h:ap.length?ap.length+' API endpoints, '+ap.filter(function(a){return a.shadow}).length+' undocumented (shadow):'+cList(ap.map(function(a){return '<li><span class="mono">'+esc(a.endpoint)+'</span>'+(a.shadow?' <b>shadow</b>':'')+' · '+esc(a.auth||'')+'</li>'})):'No APIs were found in this scan.',src:'API inventory',acts:[{t:'Open APIs',v:'apis'}]}}
+  if(has(/fix|remediat|first|priorit|what should (we|i) do|recommend/)){var st=(R.plan||{}).steps||[];
+    if(!st.length)return {h:'No attack path reaches a crown jewel in this scan, so there is no fix plan to rank.'};
+    var cum=0;return {h:'Fix in this order. Each step is chosen for the most risk removed per unit of effort:'+cList(st.map(function(s,i){return '<li><b>'+(i+1)+'.</b> '+esc(s.title)+' <span class="mono">(effort '+s.effort+', '+pct(s.removed_share)+' of risk removed so far)</span></li>'}),6),src:'Remediation optimiser over the attack graph',acts:[{t:'Open Remediation lab',v:'remediation'}]}}
+  if(has(/path|crown|jewel|breach|attack/)){var P=R.paths||[];
+    if(!P.length)return {h:'No attack path reaches a crown jewel in this scan.'};
+    return {h:'Modelled risk to the crown jewels: <b>'+pct(S.jewel_risk||0)+'</b> across '+(S.attack_paths||P.length)+' attack paths. The most likely:'+cList(P.map(function(p){return '<li>'+esc(pathName(p).join(' → '))+' <span class="mono">'+pct(p.p)+'</span></li>'}),4),src:'Attack graph (likelihoods from exposure, EPSS, KEV and confidence)',acts:[{t:'Open Attack graph',v:'graph'}]}}
+  if(has(/takeover|dangling|cname/)){var tk=R.takeovers||[];
+    return {h:tk.length?'Possible subdomain takeovers:'+cList(tk.map(function(t){return '<li>'+cHost(t.host)+' → '+esc(t.vendor||t.cname)+(t.takeover_prone?' <b>(claimable)</b>':' (verify)')+'</li>'})):'No subdomain takeover was found in this scan.',src:'Third-party engine',acts:[{t:'Open Third parties',v:'vendors'}]}}
+  if(has(/vendor|third|supplier|saas|cdn|partner/)){var V=(R.third_parties||[]).slice().sort(function(a,b){return (b.risk_score||0)-(a.risk_score||0)});
+    return {h:V.length?(V.length+' third parties found, highest risk first:')+cList(V.map(function(v){return '<li><b>'+esc(v.name)+'</b> '+riskChip(v.risk||'')+' '+esc(v.category||'')+' · '+(v.assets||[]).length+' asset'+((v.assets||[]).length===1?'':'s')+'</li>'})):'No third parties were identified in this scan.',src:'Third-party engine (vendors identified by domain)',acts:[{t:'Open Third parties',v:'vendors'}]}}
+  if(has(/leak|credential|password|secret|phish|look.?alike|threat|intel|github|dark/)){
+    if(!L.length)return {h:'No threat-intelligence leads in this scan.'+(R.mode==='live'?' Threat intel is collected only on full scans.':''),acts:[{t:'Open Threat intel',v:'intel'}]};
+    return {h:L.length+' threat-intel leads, '+L.filter(function(l){return l.status==='Corroborated'}).length+' corroborated:'+cList(L.map(function(l){return '<li><b>'+esc(l.kind_label)+'</b> '+chip(l.status,'c-grey')+' '+esc(l.title)+(l.action?'<br><span class="src">'+esc(l.action)+'</span>':'')+'</li>'}),4),src:'Threat-intel entity resolution; secrets are masked',acts:[{t:'Open Threat intel',v:'intel'}]}}
+  if(has(/cve|vuln|patch|exploit/)){
+    return {h:(S.cve_candidates||C.length)+' version matches, but only <b>'+app.length+'</b> apply or may apply after checking each CVE’s preconditions'+(S.cve_ruled_out?' ('+S.cve_ruled_out+' ruled out by evidence)':'')+':'+cList(app.map(function(c){return '<li><b>'+esc(c.cve)+'</b> '+verdictChip(c.verdict)+' on '+cHost(c.host)+' · CVSS '+c.cvss+(c.kev?' · KEV':'')+'</li>'})),src:'Precondition reasoning; ask “why CVE-…” for any one',acts:[{t:'Open Vulnerabilities',v:'findings'}]}}
+  if(has(/shadow|unknown|inventory|unmanaged|forgotten/)){var sh=A.filter(function(a){return a.shadow}).sort(function(a,b){return b.confidence-a.confidence});
+    return {h:sh.length?'<b>'+sh.length+'</b> shadow assets (ours, but not in the inventory):'+cList(sh.map(function(a){return '<li>'+cHost(a.host)+' '+envChip(a.environment)+' '+pct(a.confidence)+' ours</li>'})):'No shadow assets: everything found is in the inventory.',src:'Ownership model; ask about any host for its reasons',acts:[{t:'Open Assets',v:'assets'}]}}
+  if(has(/uat|staging|non.?prod|environment|test server|dev server|development/)){var np=A.filter(function(a){return a.environment&&a.environment!=='Production'});
+    return {h:np.length?'<b>'+np.length+'</b> non-production hosts are reachable from the internet:'+cList(np.map(function(a){return '<li>'+cHost(a.host)+' '+envChip(a.environment)+(a.prod_twin?' copy of '+cHost(a.prod_twin.twin_of||''):'')+'</li>'})):'Every host found reads as production.',src:'Environment classifier',acts:[{t:'Open Assets',v:'assets'}]}}
+  if(has(/chang|new |since|alert|differ|last scan/)){var ch=R.changes||[];
+    return {h:ch.length?ch.length+' changes since the previous scan:'+cList(ch.map(function(c){return '<li>'+chip(c.severity,c.severity==='high'?'c-red':c.severity==='medium'?'c-amber':'c-grey')+' '+esc(c.detail)+'</li>'})):(R.baseline_note?esc(R.baseline_note):'Nothing changed since the previous scan of this target.'),src:'Change detection against the previous scan'}}
+  if(has(/complian|regulat|\brbi\b|cert.?in|audit|\bcontrols?\b|directions?\b|reportable|6 hours|six hours/)){var CP=R.compliance;
+    if(!CP)return {h:'This scan was saved before the regulatory mapping existed. Run a new scan to see it.'};
+    var gaps=CP.controls.filter(function(x){return x.status!=='No gap seen'});
+    return {h:'Mapped to the <b>'+esc(CP.framework.name)+'</b>, Chapter V: <b>'+CP.summary.gap+'</b> controls with a gap, '+CP.summary.attention+' needing attention, '+CP.summary.no_gap_seen+' with nothing seen from outside.'+cList(gaps.map(function(x){return '<li><b>'+esc(x.section)+'. '+esc(x.title)+'</b> '+chip(x.status,CMPC[x.status])+' · '+x.count+' finding'+(x.count===1?'':'s')+'</li>'}),6)+
+      ((CP.incident_checks||[]).length?'<b>Check now:</b> '+CP.incident_checks.length+' corroborated lead'+(CP.incident_checks.length===1?'':'s')+' may be reportable. '+esc(CP.certin.rule):'')+'<span class="src">'+esc(CP.framework.caveat)+'</span>',src:'Regulatory mapping',acts:[{t:'Open Compliance',v:'compliance'}]}}
+  if(has(/\bai\b|model|machine learning|\bml\b|explain|how .*(decide|work)|trust|confiden|shap/))
+    return {h:'TRACE uses small models that explain every decision:<ul><li><b>Ownership:</b> logistic regression trained by weak supervision, with exact SHAP values per signal and “what would change it” checks.</li><li><b>Confidence:</b> isotonic calibration, so 90% means about 90%.</li><li><b>Environment:</b> TF-IDF text classifier plus hostname rules; it shows the words that decided.</li><li><b>Hidden names:</b> a naming-pattern model; every guess is confirmed by DNS.</li><li><b>CVEs:</b> precondition reasoning; every verdict lists its evidence.</li><li><b>Leaks:</b> evidence-weighted matching with source reliability.</li></ul>',src:'Model cards',acts:[{t:'Open Explainable AI',v:'xai'}]};
+  if(has(/safe|guardrail|limit|legal|permission|passive|allowed|rules?\b|privacy/))
+    return {h:(R.mode==='live'?'This is a <b>live</b> scan.':'This is a <b>lab replay</b> of fictional data.')+'<ul><li>Passive by default: certificate logs and DNS only; no request reaches a web server unless the scope is authorised.</li><li>Only in-scope hosts, paced, with a request cap and an honest User-Agent; exploit-style checks never run on live targets.</li><li>Lab names never leave the machine; secrets are masked and never stored.</li><li>This assistant runs in your browser and sends nothing anywhere.</li></ul>',src:'Scope and guardrails'};
+  if(has(/summar|overview|status|how many|posture|risk|tell me|report|everything/)){
+    return {h:'<b>'+esc(R.organisation||'')+'</b> · '+(R.mode==='live'?'live scan':'lab replay')+' · '+esc(fmtLocal(R.observed_at,true))+'<ul><li><b>'+S.assets+'</b> assets, <b>'+S.shadow_assets+'</b> shadow, <b>'+S.non_production+'</b> non-production</li><li><b>'+app.length+'</b> CVEs apply or may apply (of '+(S.cve_candidates||0)+' version matches)</li><li><b>'+(S.third_parties||0)+'</b> third parties, <b>'+(R.takeovers||[]).length+'</b> possible takeover'+((R.takeovers||[]).length===1?'':'s')+'</li><li><b>'+(S.intel_leads||0)+'</b> threat leads, '+(S.intel_corroborated||0)+' corroborated</li><li>Modelled risk to crown jewels <b>'+pct(S.jewel_risk||0)+'</b> over '+(S.attack_paths||0)+' paths</li></ul>',src:'Scan summary',sug:['What should we fix first?','Which CVEs really apply?'],acts:[{t:'Download report',report:1}]}}
+  return {h:'I can only answer from this scan, and I didn’t find that in it. Try a host name, a CVE ID, or one of these:',sug:CHAT_SUGGEST.slice(0,5)}}
+function chatAdd(who,html,extra){var d=document.createElement('div');d.className='cm '+who;d.innerHTML=html;
+  if(extra&&extra.src)d.innerHTML+='<span class="src">Source: '+esc(extra.src)+'</span>';
+  if(extra&&extra.acts&&extra.acts.length){var a=document.createElement('div');a.className='cacts';
+    extra.acts.forEach(function(x){var b=document.createElement('button');b.type='button';b.textContent=x.t;
+      b.addEventListener('click',function(){if(x.v){show(x.v);chatOpen(false)}else if(x.host){assetDrawer(x.host);chatOpen(false)}else if(x.report)downloadReport()});a.appendChild(b)});d.appendChild(a)}
+  if(extra&&extra.sug){var s=document.createElement('div');s.className='csug';s.style.marginTop='8px';
+    extra.sug.forEach(function(t){var b=document.createElement('button');b.type='button';b.textContent=t;b.addEventListener('click',function(){chatAsk(t)});s.appendChild(b)});d.appendChild(s)}
+  $('#chatlog').appendChild(d);$('#chatlog').scrollTop=$('#chatlog').scrollHeight}
+function chatAsk(q){q=String(q||'').trim();if(!q||!R)return;chatAdd('u',esc(q));var r;
+  try{r=chatAnswer(q)}catch(e){r={h:'Sorry, I couldn’t work that out from this scan.'}}
+  chatAdd('b',r.h,r)}
+function chatOpen(open){$('#chatpanel').hidden=!open;$('#chatbtn').setAttribute('aria-expanded',open?'true':'false');
+  if(open){if(!$('#chatlog').children.length&&R)chatAdd('b','Hi, I’m TRACE. Ask me about <b>'+esc(R.organisation||'this scan')+'</b>: what we found, why, and what to fix first.',{sug:CHAT_SUGGEST});setTimeout(function(){$('#chatin').focus()},30)}}
+$('#chatbtn').addEventListener('click',function(){chatOpen($('#chatpanel').hidden)});
+$('#chatclose').addEventListener('click',function(){chatOpen(false)});
+$('#chatform').addEventListener('submit',function(e){e.preventDefault();var v=$('#chatin').value;$('#chatin').value='';chatAsk(v)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#chatpanel').hidden)chatOpen(false)});
 function startPoll(){clearInterval(pollTimer);if(!API)return;pollTimer=setInterval(function(){if(pollBusy||document.hidden)return;pollBusy=true;getJSON('api/scans').then(function(s){pollBusy=false;pollFails=0;
   var known={};SCANS.forEach(function(x){known[x.id]=1});var fresh=s.filter(function(x){return !known[x.id]});
   var curT=target(SCANS.filter(function(x){return x.id===R.scan_id})[0]||{id:R.scan_id});SCANS=s;   /* the target on screen, read before the list changes */
