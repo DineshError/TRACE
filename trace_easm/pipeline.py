@@ -5,14 +5,14 @@ import json
 import time
 
 from .engines import apis as api_engine
-from .engines import attribution, cve, discovery, environment, risk, tech, thirdparty, threatintel
+from .engines import attribution, cve, discovery, environment, hygiene, risk, tech, thirdparty, threatintel
 from .engines.diff import diff
 from .util import apex_of, is_internal_ip
 
 
 # Bump when discovery or scoring rules change, so change detection never compares
 # results produced under different rules.
-ENGINE_VERSION = "2026.12.17-4"
+ENGINE_VERSION = "2026.12.28-1"
 
 
 def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = "lab", calibrated: bool = True) -> dict:
@@ -163,9 +163,17 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
     third = thirdparty.discover(obs, [a["host"] for a in assets], scope.seed_domains)
     lap("third_parties")
     exps = risk.exposures(assets, apis, third, obs, techs)
+    if quick and prev:
+        # A quick re-check is DNS only: email-security and certificate results come from the last full scan.
+        email = prev.get("email_security") or {"checked": False, "domains": [], "note": "Not checked yet."}
+        certs = prev.get("certificates") or {"checked": False, "hosts": [], "wildcards": [], "issuers": {}}
+    else:
+        email = hygiene.email_security(obs, scope.seed_domains)
+        certs = hygiene.certificates(obs, assets, scope.seed_domains)
+        exps += hygiene.exposures(email, certs, obs)
     if quick and prev:   # page-based exposures (debug pages, etc.) come from the last full scan
         have = {e["key"] for e in exps}
-        exps += [e for e in prev.get("exposures", []) if e.get("host") in alive and e["key"] not in have
+        exps += [e for e in prev.get("exposures", []) if (e.get("host") in alive or e.get("domain_level")) and e["key"] not in have
                  and e["type"] not in ("subdomain_takeover", "dangling_cname", "nonprod_public", "internal_name_public_dns")]
     scored = risk.score(exps, cves, assets, scope, obs)
     lap("risk_scoring")
@@ -205,6 +213,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "third_parties": third["vendors"], "vendor_links": third["links"], "takeovers": third["takeovers"],
         "dangling_cnames": third.get("dangling", []), "historical_names": sorted(historical, key=lambda x: x["host"]),
         "exposures": exps, "findings": scored, "threat_intel": ti,
+        "email_security": email, "certificates": certs,
         "attack_graph": {"nodes": [{"id": n, **d} for n, d in G.nodes(data=True)],
                          "edges": [{"src": u, "dst": v, "key": k, **d} for u, v, k, d in G.edges(keys=True, data=True)]},
         "paths": top, "all_paths": risk.paths(G, limit=0), "fixes": fixes, "plan": plan,
@@ -236,6 +245,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "unreachable_hosts": len(obs.get("unreachable", {})),
         "internal_ip_assets": sum(1 for a in assets if a.get("internal_ip")),
         "historical_names": len(historical), "dangling_cnames": len(third.get("dangling", [])),
+        "mail_cert_issues": sum(1 for e in exps if e["type"].startswith(("spf_", "dmarc_", "dkim_", "caa_", "cert_"))),
         "duration_s": round(sum(timings.values()), 2), "scan_kind": "quick" if quick else "full",
     }
     from .engines import compliance

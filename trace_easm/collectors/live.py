@@ -98,7 +98,9 @@ class LiveSource:
                 self.ct_status.append(f"crt.sh {query}: {len(rows)} certificates")
                 return [{"id": f"crt-{row.get('id')}",
                          "sans": sorted({n.strip().lower().lstrip("*.") for n in row.get("name_value", "").split("\n") if n.strip()}),
-                         "issuer": row.get("issuer_name", ""), "not_before": row.get("not_before", "")} for row in rows]
+                         "wildcards": sorted({n.strip().lower() for n in row.get("name_value", "").split("\n") if n.strip().startswith("*.")}),
+                         "issuer": row.get("issuer_name", ""), "not_before": row.get("not_before", ""),
+                         "not_after": row.get("not_after", "")} for row in rows]
             except Exception as e:  # noqa: BLE001
                 last = e
                 if attempt < 2:
@@ -112,7 +114,7 @@ class LiveSource:
                 if not self._certspotter_allowed():
                     err = "hourly free limit (10 queries) reached; it resets within the hour"
                     break
-                params = {"domain": dom, "include_subdomains": "true", "expand": "dns_names"}
+                params = {"domain": dom, "include_subdomains": "true", "expand": ["dns_names", "issuer"]}
                 if after:
                     params["after"] = after
                 try:
@@ -133,7 +135,10 @@ class LiveSource:
                 self.ct_status.append(f"crt.sh failed; Cert Spotter {dom}: {len(rows)} certificates from {pages} pages{more}")
                 print(f"[trace] used Cert Spotter for {dom}: {len(rows)} certificates")
                 return [{"id": f"cs-{row.get('id')}", "sans": sorted({n.lower().lstrip("*.") for n in row.get("dns_names", [])}),
-                         "issuer": "", "not_before": row.get("not_before", "")} for row in rows]
+                         "wildcards": sorted({n.lower() for n in row.get("dns_names", []) if n.startswith("*.")}),
+                         "issuer": ((row.get("issuer") or {}).get("friendly_name") or (row.get("issuer") or {}).get("name") or "")
+                         if isinstance(row.get("issuer"), dict) else "",
+                         "not_before": row.get("not_before", ""), "not_after": row.get("not_after", "")} for row in rows]
             print(f"[trace] Cert Spotter also failed for {dom}: {err}")
         self.ct_status.append(f"certificate search failed for {query}")
         return []
@@ -280,7 +285,21 @@ class LiveSource:
             except Exception:  # noqa: BLE001
                 return None
 
+        def q_strict(host, rtype):
+            """Like q, but tells "no such record" ([]) apart from a failed lookup (None),
+            so a DNS timeout is never reported as a missing SPF, DMARC or CAA record."""
+            if host.endswith(Scope.RESERVED_TLDS):
+                return None
+            self._throttle()
+            try:
+                return [r.to_text().strip('"').rstrip(".") for r in res().resolve(host, rtype)]
+            except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+                return []
+            except Exception:  # noqa: BLE001
+                return None
+
         resolve.q = q
+        resolve.q_strict = q_strict
         resolve.status_of = status_of
         resolve.domain_registered = domain_registered
         return resolve
@@ -298,6 +317,17 @@ class LiveSource:
         for apex in scope.seed_domains:
             obs["dns"][apex] = {"A": resolve.q(apex, "A"), "MX": resolve.q(apex, "MX"), "NS": resolve.q(apex, "NS"),
                                 "TXT": resolve.q(apex, "TXT"), "status": "NOERROR"}
+        # Email security and certificate-authority records: ordinary public DNS lookups, full scans only.
+        # Lab (reserved) names are never sent to public DNS.
+        if not self.quick:
+            from ..engines.hygiene import DKIM_SELECTORS
+            obs["mail"] = {}
+            for apex in scope.seed_domains:
+                if apex.endswith(Scope.RESERVED_TLDS):
+                    continue
+                qs = getattr(resolve, "q_strict", resolve.q)
+                obs["mail"][apex] = {"txt": qs(apex, "TXT"), "dmarc": qs("_dmarc." + apex, "TXT"), "caa": qs(apex, "CAA"),
+                                     "dkim": {sel: qs(f"{sel}._domainkey.{apex}", "TXT") or [] for sel in DKIM_SELECTORS}}
         # Wildcard DNS check: if random names resolve, DNS no longer proves a host exists.
         import secrets
         obs["wildcard"] = dict((self.quick_from or {}).get("collection", {}).get("wildcard_dns") or {}) if self.quick else {}

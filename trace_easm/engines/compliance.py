@@ -40,12 +40,12 @@ CONTROLS = {
 WHY = {
     "A": "The Directions expect an up-to-date inventory of information assets; these hosts belong to the bank but are not in its inventory.",
     "B": "Secrets or connection details visible in public places are data the bank's leak-prevention strategy should stop.",
-    "G": "Baseline secure configuration: DNS records and settings that expose internal names or point to released resources.",
+    "G": "Baseline secure configuration: DNS records and settings that expose internal names or point to released resources, and certificate hygiene (CAA, expiry, wildcards).",
     "H": "Boundary defences: test, development and debug services reachable from the internet.",
     "I": "The Directions require development, test and production environments to be properly segregated, and security built into applications.",
     "K": "Vulnerabilities that apply should be patched in time; actively exploited ones (CISA KEV) through the emergency patch process.",
     "L": "User access credentials must be protected (multi-factor authentication is required for privileged users of critical systems); these credentials are exposed.",
-    "O": "Secure mail measures should prevent look-alike domain abuse.",
+    "O": "Secure mail measures should stop email spoofing of the bank (SPF, DKIM, DMARC) and look-alike domain abuse.",
     "Q": "Vendor risk: third-party services on the bank's names, takeover paths and unpinned vendor scripts.",
     "V": "Anti-phishing services should identify and take down phishing sites impersonating the bank.",
     "W": "Internet-facing systems fall under periodic VA/PT; these are internet-facing and carry applicable vulnerabilities.",
@@ -90,6 +90,12 @@ def assess(res: dict) -> dict:
             by["Q"].append(_item(h, title, sev, t))
         elif t == "end_of_life":
             by["K"].append(_item(h, title, sev, t))
+        elif t.startswith(("spf_", "dmarc_", "dkim_")):
+            by["O"].append(_item(h, title, sev, t))
+            if t in ("dmarc_missing", "dmarc_none", "spf_missing", "spf_pass_all"):
+                by["V"].append(_item(h, title, sev, t))
+        elif t.startswith(("caa_", "cert_")):
+            by["G"].append(_item(h, title, sev, t))
     for c in res.get("cves", []):
         if c.get("verdict") in ("Applicable", "Likely"):
             sev = "high" if c.get("verdict") == "Applicable" else "medium"

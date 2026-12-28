@@ -115,9 +115,14 @@ def score(findings: list[dict], cves: list[dict], assets: list[dict], scope, obs
                        "factors": {"E": E, "A": A, "S": S, "X": X, "B": B, "C": C}, "business_tag": tag,
                        "product": c["product"], "product_name": c["product_name"], "fix": c["fix"], "effort": c["effort"]})
     for f in findings:
-        if f["host"] not in assets_by:
+        if f["host"] in assets_by:
+            E, A, B, tag = _host_factors(f["host"], assets_by, scope, obs)
+        elif f.get("domain_level"):
+            # Domain-wide settings (mail policy, wildcard certificates) protect the bank's brand and every
+            # host under it, not one asset: full exposure, criticality of a production domain.
+            E, A, B, tag = 1.0, ENV_W.get("Production", 0.9), 0.8, "brand"
+        else:
             continue
-        E, A, B, tag = _host_factors(f["host"], assets_by, scope, obs)
         scored.append({"key": f["key"], "kind": f["type"], "host": f["host"], "title": f["title"],
                        "factors": {"E": E, "A": A, "S": f["severity"], "X": f["exploitability"], "B": B, "C": f["confidence"]},
                        "business_tag": tag})
@@ -133,8 +138,10 @@ def attack_graph(scored: list[dict], assets: list[dict], third: dict, scope, obs
     G.add_node("internet", kind="internet")
     owned = {a["host"]: a for a in assets}
     for s in scored:
-        if s["kind"] == "nonprod_public":
-            continue  # exposure raises other findings' scores; it is not an exploit step by itself
+        if s["kind"] == "nonprod_public" or s["kind"].startswith(("spf_", "dmarc_", "dkim_", "caa_", "cert_")):
+            # Exposure raises other findings' scores; mail and certificate hygiene enable phishing and
+            # impersonation, not a step into the bank's systems. Neither is an exploit edge.
+            continue
         G.add_edge("internet", s["host"], key=s["key"], q=round(EXPLOIT_SCALE * s["risk"], 4), kind="exploit", title=s["title"])
     for v in third["vendors"]:
         vid = "vendor:" + v["name"]
