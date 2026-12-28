@@ -116,11 +116,35 @@ def discover(obs: dict, owned: list[str], seed_domains: list[str]) -> dict:
         v["relations"] = sorted(v["relations"])
         reach = len(v["assets"])
         unpinned = any(l["vendor"] == v["name"] and l["relation"] == "loads_script_from" and not l["sri"] for l in links)
-        score = v["criticality"] * (0.6 + 0.1 * min(reach, 4)) + (0.15 if unpinned else 0)
-        if any(t["vendor"] == v["name"] for t in takeovers):
+        reach_f = 0.6 + 0.1 * min(reach, 4)
+        score = v["criticality"] * reach_f + (0.15 if unpinned else 0)
+        basis = [
+            ["Vendor criticality", f"{v['criticality']:.2f}" + (" (catalogue)" if v["category"] != "Unclassified third party"
+                                                                else " (default for an unclassified vendor)")],
+            ["Reach", f"x {reach_f:.1f} ({reach} bank asset{'s depend' if reach != 1 else ' depends'} on it)"],
+        ]
+        if unpinned:
+            basis.append(["Scripts without SRI", "+ 0.15 (the vendor can change code on the bank's pages)"])
+        tk = [t for t in takeovers if t["vendor"] == v["name"]]
+        # A takeover only makes a vendor Critical once it is proven claimable: the provider lets strangers
+        # claim names, or the target domain is unregistered. An unproven dangling CNAME stays High until
+        # someone checks who owns the target domain.
+        confirmed = [t for t in tk if t.get("takeover_prone") or t.get("unregistered_domain")]
+        verification = "Not needed"
+        if confirmed:
             score = max(score, 0.9)
+            verification = "Confirmed from DNS"
+            basis.append(["Takeover", "proven claimable from DNS: risk raised to at least 0.90 (Critical)"])
+        elif tk:
+            score = min(max(score, 0.7), 0.84)
+            verification = "Needs verification"
+            basis.append(["Possible takeover", "dangling CNAME, not proven claimable: held at High (0.70 to 0.84) "
+                                               "until the target domain's owner is checked"])
         v["risk_score"] = round(min(score, 1.0), 2)
         v["risk"] = "Critical" if score >= 0.85 else "High" if score >= 0.65 else "Medium" if score >= 0.4 else "Low"
+        basis.append(["Result", f"{v['risk_score']:.2f} = {v['risk']} (Critical >= 0.85, High >= 0.65, Medium >= 0.40)"])
+        v["risk_basis"] = basis
+        v["verification"] = verification
         v["unpinned_scripts"] = unpinned
         out.append(v)
     return {"vendors": sorted(out, key=lambda v: -v["risk_score"]), "links": links, "takeovers": takeovers, "dangling": dangling}

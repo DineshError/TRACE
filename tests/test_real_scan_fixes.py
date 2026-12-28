@@ -324,6 +324,8 @@ def test_cname_to_an_unregistered_misspelled_domain_is_a_real_takeover(monkeypat
     assert t["unregistered_domain"] == "cloudfare.net" and t["takeover_prone"] and t["looks_like"] == "Cloudflare"
     f = [x for x in r["findings"] if x["host"] == "remit." + SEED][0]
     assert "unregistered domain cloudfare.net" in f["title"] and "misspelling of Cloudflare" in f["title"]
+    v = [x for x in r["third_parties"] if x["name"] == "cloudfare.net"][0]
+    assert v["risk"] == "Critical" and v["verification"] == "Confirmed from DNS"
 
 
 def test_registered_but_missing_target_stays_verify(monkeypatch):
@@ -335,6 +337,10 @@ def test_registered_but_missing_target_stays_verify(monkeypatch):
     r = run(src, Scope.quick(SEED), scan_id="t", mode="live")
     t = [x for x in r["takeovers"] if x["host"] == "remit." + SEED][0]
     assert not t.get("unregistered_domain") and t["verify"] and t["looks_like"] == "Cloudflare"
+    # Not proven claimable: the vendor is High and marked for verification, never Critical (jury feedback).
+    v = [x for x in r["third_parties"] if x["name"] == "cloudfare.net"][0]
+    assert v["risk"] == "High" and v["verification"] == "Needs verification"
+    assert any(b[0] == "Possible takeover" for b in v["risk_basis"]) and v["risk_basis"][-1][0] == "Result"
 
 
 def test_dns_timeout_does_not_remove_a_known_asset(monkeypatch):
