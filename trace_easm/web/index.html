@@ -1074,7 +1074,15 @@ function agPaint(){var S=AG&&AG.summary;$('#n-agent').textContent=S?S.cases:'';
   var K=[['Investigated',S.cases],['Confirmed',S.confirmed+S.raised],['Fixed since scan',S.fixed],['Downgraded',S.downgraded],['Need a human',S.needs_human],['Guardrail stops',S.guardrail_stops]];
   $('#agsum').innerHTML=K.map(function(k){return '<div class="card"><div class="k">'+esc(k[0])+'</div><div class="n">'+esc(k[1])+'</div></div>'}).join('');
   var order={'Confirmed':0,'Raised':1,'Needs a human':2,'Changed since scan':3,'Fixed since scan':4,'Downgraded':5,'Could not check':6};
-  var C=AG.cases.slice().sort(function(a,b){var oa=a.verdict in order?order[a.verdict]:9,ob=b.verdict in order?order[b.verdict]:9;return oa-ob});
+  var LA=AG.cases.filter(function(c){return c.kind==='Threat-intel lead'&&/^Look-alike site /.test(c.target)}),C0=AG.cases;
+  if(LA.length>3){var byV={};LA.forEach(function(c){(byV[c.verdict]=byV[c.verdict]||[]).push(c)});
+    C0=AG.cases.filter(function(c){return LA.indexOf(c)<0});
+    Object.keys(byV).forEach(function(v){var g=byV[v],f=g[0],names=g.map(function(c){return c.target.replace(/^Look-alike site /,'')});
+      C0.push({kind:'Threat-intel leads (grouped)',target:g.length+' look-alike domains',before:f.before,verdict:v,
+        summary:(v==='Needs a human'?'All '+g.length+' exist and are run by name servers other than the bank\'s. Existing is not proof of abuse: each may be parked, another business, or a phishing site, and DNS cannot tell which. ':'')+'Domains: '+names.join(', ')+'.',
+        steps:f.steps.map(function(s){return Object.assign({},s,{plan:s.plan+' (shown for '+names[0]+'; the same checks ran for each)'})}),
+        next:f.next?f.next.replace(names[0],'each domain'):null,stopped:f.stopped})})}
+  var C=C0.slice().sort(function(a,b){var oa=a.verdict in order?order[a.verdict]:9,ob=b.verdict in order?order[b.verdict]:9;return oa-ob});
   $('#aglist').innerHTML=C.map(function(c,i){return '<details class="agcase"'+(i<2?' open':'')+'><summary><span><span class="k">'+esc(c.kind)+'</span><br><span class="ttl host">'+esc(c.target)+'</span></span><span>'+chip(c.before,'c-grey')+' → '+chip(c.verdict,AGV[c.verdict]||'c-grey')+'</span></summary>'+
     '<div class="sum">'+esc(c.summary)+'</div>'+
     (c.steps.length?'<ol class="agsteps">'+c.steps.map(function(s){return '<li data-n="'+s.n+'" class="'+(s.guardrail?'gr':'')+'"><div class="pl">'+esc(s.plan)+'</div><div class="rs">'+(s.guardrail?chip('Guardrail','c-amber')+' ':'')+esc(s.result)+'</div>'+(s.command?'<div style="margin-top:3px">Check it yourself: <code>'+esc(s.command)+'</code></div>':'')+'</li>'}).join('')+'</ol>':'<p class="note" style="margin:8px 0 0">No check could change this answer, so the agent did not run one.</p>')+
