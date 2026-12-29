@@ -83,9 +83,26 @@ def health():
     return {"status": "ok", "scans": len(store.list_scans()), "live_scans_enabled": ALLOW_LIVE}
 
 
+def _real_bank(seeds, mode="live") -> bool:
+    """A scan of a real organisation (not a lab with reserved names). Its findings may be unfixed, so when the
+    demo key is set they are shown only to someone who has unlocked the dashboard."""
+    from .scope import Scope
+    seeds = list(seeds or [])
+    fictional = Scope.RESERVED_TLDS + (".example", ".invalid")          # RFC 2606 names used by the labs
+    return mode == "live" and bool(seeds) and not all(s.endswith(fictional) for s in seeds)
+
+
+def _readable(res: dict, request: Request) -> dict:
+    if _real_bank(res.get("seed_domains"), res.get("mode", "live")) and not _key_ok(request):
+        raise HTTPException(403, "scans of a real organisation are shown only after unlocking with the demo key")
+    return res
+
+
 @app.get("/api/scans")
-def scans():
+def scans(request: Request):
     out = store.list_scans()
+    if not _key_ok(request):
+        out = [sc for sc in out if not _real_bank(sc.get("seed_domains"), sc.get("mode"))]
     live = store.active_monitors()
     newest = {}
     for sc in out:
@@ -139,13 +156,13 @@ def new_scan(req: ScanRequest, request: Request):
 
 
 @app.get("/api/scans/{scan_id}")
-def scan(scan_id: str):
-    return _scan(scan_id)
+def scan(scan_id: str, request: Request):
+    return _readable(_scan(scan_id), request)
 
 
 @app.get("/api/scans/{scan_id}/investigation")
-def investigation(scan_id: str):
-    sid = _scan(scan_id)["scan_id"] if scan_id == "latest" else scan_id
+def investigation(scan_id: str, request: Request):
+    sid = _readable(_scan(scan_id), request)["scan_id"]
     return store.get_investigation(sid) or {"scan_id": sid, "cases": [], "summary": None}
 
 

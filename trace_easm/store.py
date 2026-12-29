@@ -38,9 +38,10 @@ def save_scan(result: dict, label: str = "") -> None:
 
 def list_scans() -> list[dict]:
     with _conn() as c:
-        rows = c.execute("SELECT id, created_at, mode, label, summary FROM scans ORDER BY created_at, id").fetchall()
+        rows = c.execute("SELECT id, created_at, mode, label, summary, json_extract(result, '$.seed_domains') AS seeds "
+                         "FROM scans ORDER BY created_at, id").fetchall()
     return [{"id": r["id"], "created_at": r["created_at"], "mode": r["mode"], "label": r["label"],
-             "summary": json.loads(r["summary"])} for r in rows]
+             "summary": json.loads(r["summary"]), "seed_domains": json.loads(r["seeds"] or "[]")} for r in rows]
 
 
 def monitor_heartbeat(label: str, every_min: float, state: str, next_at: float | None) -> None:
