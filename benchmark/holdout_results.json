@@ -22,7 +22,79 @@
  "decoys": {
   "total": 10,
   "rejected": 10,
-  "claimed_by_mistake": []
+  "claimed_by_mistake": [],
+  "detail": [
+   {
+    "host": "app.birch-finance.example",
+    "truth": "not ours",
+    "trace_confidence": 0.01,
+    "verdict": "rejected after scoring",
+    "flagged_lookalike": false
+   },
+   {
+    "host": "birch-fin.saashost.example",
+    "truth": "not ours",
+    "trace_confidence": 0.01,
+    "verdict": "rejected after scoring",
+    "flagged_lookalike": false
+   },
+   {
+    "host": "birch-finance.example",
+    "truth": "not ours",
+    "trace_confidence": null,
+    "verdict": "not claimed (never became a candidate)",
+    "flagged_lookalike": false
+   },
+   {
+    "host": "birchfin.example",
+    "truth": "not ours",
+    "trace_confidence": null,
+    "verdict": "not claimed (never became a candidate)",
+    "flagged_lookalike": false
+   },
+   {
+    "host": "mail.birch-finance.example",
+    "truth": "not ours",
+    "trace_confidence": 0.01,
+    "verdict": "rejected after scoring",
+    "flagged_lookalike": false
+   },
+   {
+    "host": "netbanking.secure-birch-fin.example",
+    "truth": "not ours",
+    "trace_confidence": 0.01,
+    "verdict": "rejected after scoring",
+    "flagged_lookalike": true
+   },
+   {
+    "host": "www.birch-fin-careers.example",
+    "truth": "not ours",
+    "trace_confidence": 0.01,
+    "verdict": "rejected after scoring",
+    "flagged_lookalike": true
+   },
+   {
+    "host": "www.birch-finance.example",
+    "truth": "not ours",
+    "trace_confidence": 0.01,
+    "verdict": "rejected after scoring",
+    "flagged_lookalike": false
+   },
+   {
+    "host": "www.birchfin.example",
+    "truth": "not ours",
+    "trace_confidence": 0.01,
+    "verdict": "rejected after scoring",
+    "flagged_lookalike": false
+   },
+   {
+    "host": "www.birchtree-fin.example",
+    "truth": "not ours",
+    "trace_confidence": 0.01,
+    "verdict": "rejected after scoring",
+    "flagged_lookalike": false
+   }
+  ]
  },
  "lookalikes": {
   "truth": [
@@ -48,5 +120,14 @@
    "offers.birch-fin.example"
   ]
  },
- "confidence_of_claimed_decoys": {}
+ "confidence_of_claimed_decoys": {},
+ "first_run": {
+  "date": "2026-12-29",
+  "discovery_found": "17 of 19",
+  "ownership": "1.00 / 0.90",
+  "decoys_rejected": "10 of 10",
+  "lookalikes": "2 of 2",
+  "environment_accuracy": 0.88,
+  "takeover": "missed (lab data lacked CNAME_target_status; data corrected)"
+ }
 }

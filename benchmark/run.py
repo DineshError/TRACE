@@ -100,6 +100,13 @@ def main():
     attr = prf(len(pred_own & owned_truth), len(pred_own - owned_truth), len(owned_truth & set(hosts) - pred_own))
     attr.update({"candidates": len(hosts), "decoys": len(gt["decoys"]),
                  "decoys_rejected": sum(1 for d in gt["decoys"] if d not in pred_own),
+                 # Each decoy against the answer key, with the calibrated confidence the scan gave it.
+                 "decoy_detail": [{"host": d, "truth": "not ours",
+                                   "trace_confidence": next((round(x["confidence"], 3) for x in r1.get("rejected", []) + r1["assets"]
+                                                             if x["host"] == d), None),
+                                   "verdict": "claimed by mistake" if d in pred_own else
+                                   ("rejected after scoring" if any(x["host"] == d for x in r1.get("rejected", [])) else "not claimed (never became a candidate)"),
+                                   "flagged_lookalike": d in {l["host"] for l in r1["lookalikes"]}} for d in sorted(gt["decoys"])],
                  "lookalike_flagged": [l["host"] for l in r1["lookalikes"]] == gt["lookalikes"],
                  "shadow_assets_found": sum(1 for a in r1["assets"] if a["shadow"] and a["host"] in owned_truth)})
     calib = {"ece_raw": ece(p_raw, y), "ece_calibrated_loo": ece(p_cv, y), "n": int(len(y)),

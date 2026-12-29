@@ -38,6 +38,16 @@ LABELS = {
     "page_similarity": "Page content similar to known assets",
     "name_similarity": "Name resembles the organisation's domain",
 }
+NEG = {   # how a signal reads when this host has the opposite value
+    "apex_match": "Different registered domain from the seeds",
+    "cert_shared": "Shares no certificate with known assets",
+    "analytics_match": "Different analytics ID from known assets",
+    "favicon_match": "Different favicon from known assets",
+    "org_asn": "Not in the organisation's own network",
+    "shared_asn": "Not in a network shared with known assets",
+    "registrant_match": "Different domain registrant",
+    "ns_match": "Different DNS name servers",
+}
 GA_RE = re.compile(r"G-[A-Z0-9]{6,}|UA-\d+-\d+|GTM-[A-Z0-9]+")
 CALIB_FILE = Path(__file__).resolve().parents[2] / "intel" / "calibration_attribution.json"
 
@@ -186,7 +196,11 @@ def _say(k: str, v: float) -> str:
     """A signal as it is for this host, not just its name."""
     if k in ("page_similarity", "name_similarity"):
         return f"{LABELS[k]} ({v:.2f})"
-    return LABELS[k] if v == 1 else (f"Not: {LABELS[k].lower()}" if v == -1 else f"{LABELS[k]}: no evidence")
+    if v == 1:
+        return LABELS[k]
+    if v == -1:
+        return NEG.get(k, f"Not: {LABELS[k].lower()}")
+    return f"{LABELS[k]}: no evidence"
 
 
 def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> dict:
@@ -315,7 +329,11 @@ def attribute(obs: dict, scope, hosts: list[str], calibrated: bool = True) -> di
                     "weak_label": float(p_weak[i]), "features": raw[i],
                     "reasons": [(n, round(v, 3)) for n, v in contrib if v > 0.01][:5],
                     "against": ([("Only the name links it to the organisation (no shared certificate, network, registrant, DNS or page)", -1.0)]
-                                if gate[i] == "name_only" else []) + [(n, round(v, 3)) for n, v in contrib[::-1] if v < -0.01][:3],
+                                if gate[i] == "name_only" else []) +
+                               # worded from the host's own value ("Not: same name servers", "...: no evidence"), so a
+                               # reason against ownership never reads like a match
+                               [(_say(FEATURES[j], raw[i][FEATURES[j]]), round(float(shap[i, j]), 3))
+                                for j in sorted(range(len(FEATURES)), key=lambda j: shap[i, j]) if shap[i, j] < -0.01][:3],
                     "ownership_rule": gate[i],
                     "explain": {"method": "Exact SHAP values for a linear model: each signal's weight times how far this host is from the average host, in log-odds",
                                 "base": round(float(1 / (1 + np.exp(-base_logit))), 3),

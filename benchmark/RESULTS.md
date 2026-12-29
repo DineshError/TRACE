@@ -20,4 +20,4 @@ Small lab built by the team. Shows the method end to end; not an accuracy claim 
 | Threat intel | Org-matching precision / recall | 1.00 / 0.89 over 13 mentions; look-alike companies rejected 4 of 4 |
 | Threat intel | Corroboration precision / recall | 1.00 / 1.00; new leads in scan 2: 2 of 2 |
 | Monitoring | Planted changes detected | 3/3 |
-| Performance | Full pipeline, median | 0.079 s for 31 hosts |
+| Performance | Full pipeline, median | 0.081 s for 31 hosts |

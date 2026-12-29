@@ -35,6 +35,7 @@ def evaluate() -> dict:
     claimed = {a["host"] for a in r["assets"]}
     conf = {a["host"]: a.get("confidence") for a in r["assets"]}
     own = prf(len(claimed & owned), len(claimed - owned), len(owned - claimed))
+    looks = {l["host"] for l in r["lookalikes"]}
     env_pairs = [(h, gt["environment"][h], a["environment"]) for a in r["assets"] for h in [a["host"]] if h in gt["environment"]]
     looks = {l["host"] for l in r["lookalikes"]}
     out = {
@@ -45,7 +46,12 @@ def evaluate() -> dict:
                       "hidden_hosts_found": f"{len(set(r['predictor']['hits']) & set(gt['hidden_hosts']))} of {len(gt['hidden_hosts'])}",
                       "predictor_queries": len(r["predictor"]["queried"])},
         "ownership": {**own, "wrongly_claimed": sorted(claimed - owned)},
-        "decoys": {"total": len(decoys), "rejected": len(decoys - claimed), "claimed_by_mistake": sorted(decoys & claimed)},
+        "decoys": {"total": len(decoys), "rejected": len(decoys - claimed), "claimed_by_mistake": sorted(decoys & claimed),
+                   "detail": [{"host": d, "truth": "not ours",
+                               "trace_confidence": next((x["confidence"] for x in r.get("rejected", []) + r["assets"] if x["host"] == d), None),
+                               "verdict": "claimed by mistake" if d in claimed else
+                               ("rejected after scoring" if any(x["host"] == d for x in r.get("rejected", [])) else "not claimed (never became a candidate)"),
+                               "flagged_lookalike": d in looks} for d in sorted(decoys)]},
         "lookalikes": {"truth": sorted(gt["lookalikes"]), "flagged": sorted(looks),
                        "caught": f"{len(looks & set(gt['lookalikes']))} of {len(gt['lookalikes'])}"},
         "environment": {"accuracy": round(sum(t == p for _, t, p in env_pairs) / max(1, len(env_pairs)), 3), "n": len(env_pairs),

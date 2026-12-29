@@ -255,6 +255,7 @@ tbody tr:last-child td{border-bottom:0}
   <div class="filters" id="afilters"><button data-f="all" aria-pressed="true">All</button><button data-f="shadow" aria-pressed="false">Shadow</button><button data-f="nonprod" aria-pressed="false">Non-production</button><button data-f="predicted" aria-pressed="false">Predicted</button></div></div>
 <div class="card tw" style="padding:6px 10px"><table><thead><tr><th>Host</th><th>Environment</th><th>Inventory</th><th>Ownership</th><th>Technology</th><th>Flags</th></tr></thead><tbody id="atbody"></tbody></table></div>
 <div class="card" style="margin-top:16px" id="lookalikes"></div>
+<div class="card" style="margin-top:16px" id="rejected"></div>
 </section>
 
 <section id="apis" class="view" hidden>
@@ -745,6 +746,19 @@ function renderAssets(){var list=R.assets.filter(function(a){return afilter==='a
   var L=R.lookalikes||[],HN=R.historical_names||[];
   var hist=HN.length?'<h3 style="margin-top:16px">Historical names <span class="r">'+HN.length+' seen in certificates but not confirmed live in DNS</span></h3><p class="note" style="margin:0 0 6px">Not counted as assets. Worth a review: old names can be re-registered or forgotten in DNS later.</p><div class="mono" style="font-size:12px;color:var(--muted);max-height:120px;overflow:auto">'+HN.slice(0,300).map(function(x){return esc(x.host)+(x.reason&&x.reason.indexOf('wildcard')>=0?' (wildcard only)':'')}).join(' · ')+(HN.length>300?' …':'')+'</div>':'';
   $('#lookalikes').innerHTML='<h3>Rejected look-alikes</h3>'+(L.length?L.map(function(l){return '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:4px 0"><span class="host">'+esc(l.host)+'</span>'+chip('Possible phishing look-alike','c-red')+'</div><p class="note" style="margin:2px 0 0">'+esc(l.why)+'. It fails the analytics, registrant and network checks.</p>'}).join(''):'<p class="note">None found.</p>')+hist}
+function renderRejected(){var X=R.rejected;if(!$('#rejected'))return;
+  if(!X){$('#rejected').innerHTML='<h3>Rejected as not ours</h3><p class="note">Not recorded in this older scan; run the scan again.</p>';return}
+  $('#rejected').innerHTML='<h3>Rejected as not ours ('+X.length+')</h3><p class="note" style="margin:0 0 8px">Every candidate the ownership model turned down, with the reason. Click one for the full score breakdown and the commands to check it.</p>'+
+   (X.length?'<table><thead><tr><th>Host</th><th>Ownership</th><th>Why not ours</th><th></th></tr></thead><tbody>'+X.map(function(x,i){
+     var why=(x.against&&x.against[0])?x.against[0][0]:(x.explain&&x.explain.rule)||'';
+     return '<tr data-rej="'+i+'" style="cursor:pointer"><td class="host">'+esc(x.host)+'</td><td class="mono">'+Math.round(x.confidence*100)+'%</td><td>'+esc(why)+'</td><td>'+(x.lookalike?chip('Look-alike','c-red'):'')+'</td></tr>'}).join('')+'</tbody></table>':'<p class="note">None in this scan.</p>');
+  $$('#rejected [data-rej]').forEach(function(tr){tr.addEventListener('click',function(){var x=X[+tr.getAttribute('data-rej')],ex=x.explain||{};
+    var rows=(ex.contributions||[]).map(function(c){return '<dt>'+esc(c[0])+'</dt><dd class="mono">'+(c[1]>0?'+':'')+c[1].toFixed(2)+'</dd>'}).join('');
+    openDrawer({title:x.host,sub:'Rejected as not ours · '+Math.round(x.confidence*100)+'% ownership',host:x.host,
+      rows:[['Decision','Not ours (below 50%)'],['Rule',esc(ex.rule||x.ownership_rule||'')],['Look-alike',x.lookalike?'Yes: copies the organisation\u2019s favicon or page':'No'],['Found via',esc((x.sources||[]).join(', '))]],
+      html:(x.against&&x.against.length?'<h4>Why not ours</h4><ul>'+x.against.map(function(a){return '<li>'+esc(a[0])+'</li>'}).join('')+'</ul>':'')+
+           (rows?'<h4>Score breakdown (exact SHAP, log-odds)</h4><p class="note">Average host '+Math.round((ex.base||0)*100)+'% \u2192 model '+Math.round((ex.model_score||0)*100)+'% \u2192 final '+Math.round((ex.final||0)*100)+'%</p><dl class="kv">'+rows+'</dl>':''),
+      ev:x.evidence||[]})})})}
 $$('#afilters button').forEach(function(b){b.addEventListener('click',function(){afilter=b.getAttribute('data-f');$$('#afilters button').forEach(function(x){x.setAttribute('aria-pressed',x===b)});renderAssets()})});
 
 /* ---------- apis ---------- */
@@ -967,7 +981,11 @@ function proofCards(){var B=BM,H=B.holdout||null,f=function(x){return x==null?'\
     '<span class="note">Held-out / real data</span><span>'+esc(c.held||'Not tested on held-out data yet')+'</span>'+
     '<span class="note">Known limit</span><span>'+esc(c.lim)+'</span></div></div>'}).join('')+
     '<p class="note">Reproduce: <span class="mono">python -m benchmark.run</span> (Acme and Birch) or <span class="mono">python -m benchmark.holdout</span> (Birch only).</p>'}
-function renderBench(){if(BM&&$('#bmproof'))$('#bmproof').innerHTML=proofCards();if(!BM){$('#bmtiles').innerHTML='<div class="card empty">Run <span class="mono">python -m benchmark.run</span> to produce results.</div>';return}
+function decoyTable(){var A=(BM.attribution||{}).decoy_detail||[],H=((BM.holdout||{}).decoys||{}).detail||[];if(!A.length&&!H.length)return '';
+  var row=function(lab,d){return '<tr><td>'+lab+'</td><td class="host">'+esc(d.host)+'</td><td>'+esc(d.truth)+'</td><td class="mono">'+(d.trace_confidence==null?'\u2013':Math.round(d.trace_confidence*100)+'%')+'</td><td>'+chip(d.verdict,d.verdict.indexOf('mistake')>=0?'c-red':'c-green')+(d.flagged_lookalike?' '+chip('Look-alike flagged','c-amber'):'')+'</td></tr>'};
+  return '<div class="card" style="margin-top:16px"><h3>Every decoy against the answer key</h3><p class="note" style="margin:0 0 8px">Answer keys: lab/acme_lab/ground_truth.json and lab/birch_lab/ground_truth.json. Ownership is the scan\u2019s calibrated confidence.</p><table><thead><tr><th>Lab</th><th>Decoy</th><th>Truth</th><th>TRACE ownership</th><th>Result</th></tr></thead><tbody>'+
+    A.map(function(d){return row('Acme',d)}).join('')+H.map(function(d){return row('Birch (held out)',d)}).join('')+'</tbody></table></div>'}
+function renderBench(){if(BM&&$('#bmproof'))$('#bmproof').innerHTML=proofCards()+decoyTable();if(!BM){$('#bmtiles').innerHTML='<div class="card empty">Run <span class="mono">python -m benchmark.run</span> to produce results.</div>';return}
   var b=BM,d=b.discovery,a=b.attribution,c=b.cve,ca=b.calibration;
   $('#bmsub').textContent='Measured against hand-written ground truth: '+b.dataset+'.';
   $('#bmtiles').innerHTML=[['Discovery',d.found+'/'+d.owned_hosts_in_truth,'owned hosts found; '+pct(d.recall_without_prediction)+' without the predictor'],
@@ -1033,7 +1051,7 @@ function renderAll(){hl=null;applied={};if(CHATORG!==R.organisation){CHATORG=R.o
   $('#n-assets').textContent=R.assets.length;$('#n-apis').textContent=R.apis.length;$('#n-cves').textContent=R.summary.cve_flagged;$('#n-vendors').textContent=R.third_parties.length;$('#n-intel').textContent=(R.summary.intel_leads!=null?R.summary.intel_leads:'');
   $('#foot').textContent=(R.mode==='lab'?'Acme Lab is a fictional organisation on the reserved .example domain; scans replay recorded observations through the real engines. ':'')+'Modelled probabilities rank risk; they are not forecasts.';
   $('#nextscan').disabled=!API||SCANS.some(function(s){return s.id==='lab_scan_2'});$('#resetdemo').disabled=!API;setLive();
-  renderOverview();renderAssets();renderApis();renderFindings();renderVendors();renderIntel();renderGraph();renderRem();renderBench();renderXai();renderCompliance()}
+  renderOverview();renderAssets();renderRejected();renderApis();renderFindings();renderVendors();renderIntel();renderGraph();renderRem();renderBench();renderXai();renderCompliance()}
 function boot(sel){return loadScans().then(function(s){SCANS=s;
     $('#scansel').innerHTML=s.map(function(x){return '<option value="'+esc(x.id)+'">'+esc((x.label||x.id)+(x.created_at?' · '+fmtLocal(x.created_at,true):''))+'</option>'}).join('');setTimeout(renderScanPicker,0);
     var id=sel||(s.length?s[s.length-1].id:'latest');$('#scansel').value=id;return Promise.all([loadScan(id),loadBench()])})

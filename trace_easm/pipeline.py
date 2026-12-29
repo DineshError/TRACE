@@ -83,6 +83,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
     assets = []
     lookalikes = []
     historical = []
+    rejected = []   # every candidate judged "not ours", kept with its reasons so the decision can be checked
     for a in att["hosts"]:
         h = a["host"]
         if a["confidence"] >= 0.5 and h not in obs["dns"] and h not in obs["http"]:
@@ -98,10 +99,15 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
             continue
         if a["confidence"] < 0.5:
             f = a["features"]
-            if f["favicon_match"] == 1 or f["page_similarity"] > 0.6:
+            look = f["favicon_match"] == 1 or f["page_similarity"] > 0.6
+            if look:
                 lookalikes.append({"host": h, "confidence": round(1 - a["confidence"], 3),
                                    "why": "Copies the organisation's favicon or page content but is not attributed",
                                    "evidence": a["evidence"]})
+            rejected.append({"host": h, "confidence": round(a["confidence"], 3), "p_raw": round(a["p_raw"], 3),
+                             "lookalike": look, "ownership_rule": a["ownership_rule"],
+                             "against": a["against"], "reasons": a["reasons"], "explain": a["explain"],
+                             "sources": cands.get(h, []), "evidence": a["evidence"][:6]})
             continue
         env = environment.classify(h, obs["http"].get(h))
         assets.append({"host": h, "apex": apex_of(h), "known": a["known"], "shadow": not a["known"],
@@ -211,7 +217,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "scan_id": scan_id, "mode": mode, "organisation": scope.organisation, "observed_at": obs["observed_at"],
         "seed_domains": scope.seed_domains,
         "assets": sorted(assets, key=lambda a: (a["known"], a["environment"] == "Production", a["host"])),
-        "lookalikes": lookalikes, "predictor": pred, "attribution_model": att["model"],
+        "lookalikes": lookalikes, "rejected": sorted(rejected, key=lambda x: -x["confidence"]), "predictor": pred, "attribution_model": att["model"],
         "technologies": techs, "apis": apis, "cves": cves, "naive_cve_matches": naive,
         "third_parties": third["vendors"], "vendor_links": third["links"], "takeovers": third["takeovers"],
         "dangling_cnames": third.get("dangling", []), "historical_names": sorted(historical, key=lambda x: x["host"]),
@@ -241,7 +247,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         "third_parties": len(third["vendors"]), "technologies": len(techs),
         "cve_candidates": len(cves), "cve_flagged": sum(1 for c in cves if c["verdict"] in ("Applicable", "Likely")),
         "cve_ruled_out": sum(1 for c in cves if c["verdict"] == "Not applicable"),
-        "naive_matches": len(naive), "lookalikes": len(lookalikes),
+        "naive_matches": len(naive), "lookalikes": len(lookalikes), "rejected_candidates": len(rejected),
         "intel_leads": sum(1 for l in ti["leads"] if l["status"] in ("Corroborated", "Lead")),
         "intel_corroborated": ti["counts"]["Corroborated"], "attack_paths": len(risk.paths(G, limit=0)),
         "jewel_risk": round(max(jr.values()) if jr else 0.0, 4), "changes": len(result["changes"]),
