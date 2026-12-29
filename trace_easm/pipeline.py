@@ -253,7 +253,7 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
     }
     from .engines import compliance
     result["compliance"] = compliance.assess(result)
-    return result"""One TRACE scan, end to end."""
+    return result 
 from __future__ import annotations
 
 import json

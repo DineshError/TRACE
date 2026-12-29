@@ -57,7 +57,7 @@ def test_each_step_has_precondition_action_postcondition(r2):
         if e["src"] == "internet":
             assert e["position"].startswith("Unauthenticated attacker on the internet")
     tk = [e for e in r2["attack_graph"]["edges"] if e["key"].startswith("takeover@")][0]
-    assert tk["action"].startswith("Claim the unused name") and "no access to bank servers" in tk["post"]"""Attack-path graph: every step states its conditions, their status, what it gives and its technique."""
+    assert tk["action"].startswith("Claim the unused name") and "no access to bank servers" in tk["post"]
 from pathlib import Path
 
 import pytest
