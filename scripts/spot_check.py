@@ -61,12 +61,13 @@ def main():
     for v in res.get("third_parties", []):
         for h in v.get("assets", []):
             vend.setdefault(h, []).append(v["name"])
+    tk = {t["host"] for t in res.get("takeovers", [])} | {d["host"] for d in res.get("dangling_cnames", [])}
     rows = []
     for x in sorted(sample, key=lambda x: x["host"]):
         h = x["host"]
         rows.append({
             "host": h,
-            "TRACE: live": "yes",
+            "TRACE: status": "dangling CNAME (kept as a risk, flagged for takeover check)" if h in tk else "listed as live asset",
             "TRACE: ownership confidence": x.get("confidence"),
             "TRACE: environment": x.get("environment"),
             "TRACE: shadow (not in inventory)": "yes" if x.get("shadow") else "no",
@@ -82,7 +83,11 @@ def main():
         w.writerows(rows)
     still = sum(1 for r in rows if r["DNS now"].startswith(("resolves", "CNAME")))
     print(f"Scan {res['scan_id']} ({res['observed_at']}): sampled {len(rows)} of {len(assets)} assets with seed {a.seed}.")
-    print(f"DNS right now: {still} of {len(rows)} still resolve (TRACE said all {len(rows)} were live at scan time).")
+    dang = sum(1 for r in rows if r["TRACE: status"].startswith("dangling"))
+    print(f"DNS right now: {still} of {len(rows)} resolve; {dang} of {len(rows)} TRACE already flagged as dangling CNAMEs.")
+    if res.get("seed_domains") and len([a for a in assets if not a.get("shadow")]) <= len(res["seed_domains"]) + 2:
+        print("Note: the scope file lists almost no known inventory, so nearly every host counts as 'shadow'. "
+              "Shadow status is only meaningful with the bank's real asset inventory.")
     print(f"Wrote {a.out}: review each row and fill in 'reviewer agrees (Y/N)'.")
 
 

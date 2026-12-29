@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import networkx as nx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -107,7 +107,8 @@ class ScanRequest(BaseModel):
 
 
 @app.post("/api/scans")
-def new_scan(req: ScanRequest):
+def new_scan(req: ScanRequest, request: Request):
+    _need_key(request)
     if req.mode == "lab":
         if req.step not in (1, 2):
             raise HTTPException(400, "The lab has recorded scans 1 and 2")
@@ -141,7 +142,8 @@ def scan(scan_id: str):
 
 
 @app.post("/api/demo/reset")
-def reset():
+def reset(request: Request):
+    _need_key(request)
     store.clear()
     return lab_scan(1)["summary"]
 
@@ -188,7 +190,8 @@ class Feedback(BaseModel):
 
 
 @app.post("/api/feedback")
-def feedback(req: Feedback):
+def feedback(req: Feedback, request: Request):
+    _need_key(request)
     if req.label not in ("confirm", "reject"):
         raise HTTPException(400, "label must be confirm or reject")
     return store.add_feedback(req.scan_id, req.target, req.label, req.note)
@@ -250,9 +253,27 @@ def _port_open(port: int) -> bool:
         return False
 
 
-def _controls_on():
+def _key_ok(request: Request | None) -> bool:
+    """TRACE_DEMO_KEY (set only in the server's environment, never in Git) locks every button that
+    changes something. The presenter opens the dashboard as http://host/#key=<key>; the page then
+    sends it in the X-Trace-Key header. Without TRACE_DEMO_KEY set, nothing changes."""
+    want = os.environ.get("TRACE_DEMO_KEY", "")
+    if not want:
+        return True
+    import hmac
+    got = (request.headers.get("x-trace-key", "") if request is not None else "")
+    return hmac.compare_digest(got.encode(), want.encode())
+
+
+def _need_key(request: Request | None):
+    if not _key_ok(request):
+        raise HTTPException(403, "this action needs the demo key")
+
+
+def _controls_on(request: Request | None = None):
     if os.environ.get("TRACE_DEMO_CONTROLS", "1") == "0":
         raise HTTPException(403, "demo controls are turned off (TRACE_DEMO_CONTROLS=0)")
+    _need_key(request)
 
 
 def _lab_script(action: str, timeout: int = 900) -> str:
@@ -287,7 +308,7 @@ def _start_worker(key: str, p: dict) -> None:
 
 
 @app.get("/api/monitors")
-def monitors():
+def monitors(request: Request):
     live = store.active_monitors()
     out = []
     for key, p in _presets().items():
@@ -303,12 +324,13 @@ def monitors():
             row["dev_running"] = _port_open(LAB_PORTS["dev"])
         out.append(row)
     from . import notify
-    return {"controls": os.environ.get("TRACE_DEMO_CONTROLS", "1") != "0", "monitors": out, "alert_channels": notify.channels()}
+    return {"controls": os.environ.get("TRACE_DEMO_CONTROLS", "1") != "0" and _key_ok(request),
+            "key_ok": _key_ok(request), "monitors": out, "alert_channels": notify.channels()}
 
 
 @app.post("/api/monitors/{key}/start")
-def monitor_start(key: str):
-    _controls_on()
+def monitor_start(key: str, request: Request):
+    _controls_on(request)
     p = _presets().get(key)
     if not p:
         raise HTTPException(404, "unknown monitor")
@@ -321,8 +343,8 @@ def monitor_start(key: str):
 
 
 @app.post("/api/monitors/{key}/stop")
-def monitor_stop(key: str):
-    _controls_on()
+def monitor_stop(key: str, request: Request):
+    _controls_on(request)
     p = _presets().get(key)
     if not p:
         raise HTTPException(404, "unknown monitor")
@@ -339,8 +361,8 @@ def monitor_stop(key: str):
 
 
 @app.post("/api/lab/{action}")
-def lab_action(action: str):
-    _controls_on()
+def lab_action(action: str, request: Request):
+    _controls_on(request)
     if action not in ("add-dev", "remove-dev"):
         raise HTTPException(400, "action must be add-dev or remove-dev")
     try:

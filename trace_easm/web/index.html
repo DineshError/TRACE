@@ -73,7 +73,7 @@ h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button,select{font:inher
 .sbtn:hover{box-shadow:0 0 0 3px rgba(46,230,166,.15)}
 .sbtn.ghost{background:none;border-color:var(--line2);color:var(--muted);font-weight:500}
 .sbtn[disabled]{opacity:.45;cursor:default;box-shadow:none}
-#monbtn{display:flex;align-items:center;justify-content:center;gap:8px}#monbtn[hidden]{display:none}
+#monbtn{display:flex;align-items:center;justify-content:center;gap:8px}#monbtn[hidden],.sbtn[hidden]{display:none}
 .mondot{width:8px;height:8px;border-radius:50%;background:var(--dim)}.mondot.on{background:#34D399;box-shadow:0 0 8px #34D399;animation:pulse 1.6s infinite}
 .moncount{font-family:var(--mono);font-size:11px;color:#34D399}
 #monpanel{position:fixed;z-index:72;width:400px;max-width:calc(100vw - 24px);background:linear-gradient(180deg,#081a14,#04100c);border:1px solid var(--line2);border-radius:12px;padding:14px;box-shadow:0 14px 44px rgba(0,0,0,.6)}
@@ -553,8 +553,11 @@ var API=true,R=null,BM=null,SCANS=[],STATIC_BASE='snapshot/',termTimer=null,poll
 var RM=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- data: live API, or a saved snapshot when hosted without a backend ---------- */
-function getJSON(u){return fetch(u,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
-function postJSON(u,b){return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||r.status);return j})})}
+/* demo key: open the dashboard as http://host/#key=<key>; kept for this tab only and removed from the address bar */
+var DKEY='';(function(){var m=(location.hash||'').match(/key=([^&]+)/);try{if(m){sessionStorage.setItem('trace_key',decodeURIComponent(m[1]));history.replaceState(null,'',location.pathname+location.search)}DKEY=sessionStorage.getItem('trace_key')||''}catch(e){if(m)DKEY=decodeURIComponent(m[1])}})();
+function khdr(h){h=h||{};if(DKEY)h['X-Trace-Key']=DKEY;return h}
+function getJSON(u){return fetch(u,{cache:'no-store',headers:khdr()}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})}
+function postJSON(u,b){return fetch(u,{method:'POST',headers:khdr({'Content-Type':'application/json'}),body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||r.status);return j})})}
 function loadScans(){if(document.querySelector('meta[name="trace-static"]')){API=false;return getJSON(STATIC_BASE+'scans.json')}return getJSON('api/scans').then(function(s){API=true;return s}).catch(function(){API=false;return getJSON(STATIC_BASE+'scans.json')})}
 function fmtLocal(iso,short){var d=new Date(iso);if(isNaN(d))return iso;var o={day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'};if(!short)o.timeZoneName='short';return d.toLocaleString('en-GB',o)}
 function loadScan(id){return API?getJSON('api/scans/'+id):getJSON(STATIC_BASE+id+'.json')}
@@ -1163,7 +1166,7 @@ function staticMon(){var m=document.querySelector('meta[name="trace-demo-video"]
     'When TRACE runs, this panel starts and stops monitoring with one click: <b>AU Bank</b> (passive, quick check every 5 min, full scan every 30 min) and our <b>own lab</b> (back-to-back, alerts in seconds), with a button that brings a forgotten dev server online to show an alert appearing live.</div>'+
     '<div class="monplan" style="margin-top:8px">Run it yourself:</div><pre style="margin:6px 0 0;padding:8px;border-radius:7px;background:#020806;font-size:11px;white-space:pre-wrap">pip install -r requirements.txt\npython -m trace_easm serve --port 8000</pre>'+
     '<div class="monstat" style="gap:14px">'+(m?'<a class="monview" target="_blank" rel="noopener" href="'+esc(m.content)+'">Watch the live demo video</a>':'')+(repo?'<a class="monview" target="_blank" rel="noopener" href="'+esc(repo)+'">Source code on GitHub</a>':'')+'</div></div>'}
-function loadMon(){if(!API){staticMon();return Promise.resolve()}return getJSON('api/monitors').then(function(d){MON=d;$('#monbtn').hidden=!d.controls;
+function loadMon(){if(!API){staticMon();return Promise.resolve()}return getJSON('api/monitors').then(function(d){MON=d;$('#monbtn').hidden=!d.controls;if(d.key_ok===false){$('#nextscan').hidden=true;$('#resetdemo').hidden=true}
   d.monitors.forEach(function(m){if(m.next_in_s!=null&&m.state!=='scanning')MONAT[m.key]=Date.now()+m.next_in_s*1000;else delete MONAT[m.key]});renderMon()}).catch(function(){})}
 function monPlace(){var r=$('#monbtn').getBoundingClientRect(),P=$('#monpanel');P.style.left=Math.min(window.innerWidth-P.offsetWidth-12,r.right+12)+'px';
   P.style.top=Math.max(12,Math.min(window.innerHeight-P.offsetHeight-12,r.bottom-P.offsetHeight))+'px'}
