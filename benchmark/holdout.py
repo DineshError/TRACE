@@ -52,6 +52,11 @@ def evaluate() -> dict:
                         "errors": [{"host": h, "truth": t, "predicted": p} for h, t, p in env_pairs if t != p]},
         "takeover": {"truth": gt["takeover"], "detected": sorted(t["host"] for t in r["takeovers"])},
         "confidence_of_claimed_decoys": {h: conf.get(h) for h in sorted(decoys & claimed)},
+        # Recorded once, on 29 Dec 2026, before any change: the first-run numbers stay on record next
+        # to whatever the current engines measure above.
+        "first_run": {"date": "2026-12-29", "discovery_found": "17 of 19", "ownership": "1.00 / 0.90",
+                      "decoys_rejected": "10 of 10", "lookalikes": "2 of 2", "environment_accuracy": 0.88,
+                      "takeover": "missed (lab data lacked CNAME_target_status; data corrected)"},
     }
     return out
 

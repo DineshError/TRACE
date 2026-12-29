@@ -1,6 +1,6 @@
 {
   "dataset": "Acme Lab (fictional organisation, reserved .example domain), 2 recorded scans",
-  "generated_at": "2026-12-29T07:29:28Z",
+  "generated_at": "2026-12-29T11:07:28Z",
   "discovery": {
     "owned_hosts_in_truth": 21,
     "found": 21,
@@ -318,17 +318,17 @@
     "pipeline_seconds_median": 0.079,
     "runs": 5,
     "stage_seconds": {
-      "collect": 0.001,
-      "attribution": 0.022,
-      "prediction": 0.028,
-      "environment": 0.025,
+      "collect": 0.0,
+      "attribution": 0.021,
+      "prediction": 0.084,
+      "environment": 0.026,
       "technology": 0.0,
       "apis": 0.0,
       "cve": 0.001,
       "third_parties": 0.001,
       "risk_scoring": 0.0,
       "threat_intel": 0.001,
-      "risk": 0.001
+      "risk": 0.002
     },
     "hosts_processed": 31
   },
@@ -383,6 +383,15 @@
         "offers.birch-fin.example"
       ]
     },
-    "confidence_of_claimed_decoys": {}
+    "confidence_of_claimed_decoys": {},
+    "first_run": {
+      "date": "2026-12-29",
+      "discovery_found": "17 of 19",
+      "ownership": "1.00 / 0.90",
+      "decoys_rejected": "10 of 10",
+      "lookalikes": "2 of 2",
+      "environment_accuracy": 0.88,
+      "takeover": "missed (lab data lacked CNAME_target_status; data corrected)"
+    }
   }
 }
