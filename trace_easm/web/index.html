@@ -392,7 +392,7 @@ details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding
 .agsteps .pl{color:var(--dim)}.agsteps .rs{margin-top:2px}.agsteps code{font-family:var(--mono);font-size:12px;color:var(--cyan);background:rgba(46,230,166,.07);padding:1px 6px;border-radius:5px}
 .agnext{margin-top:8px;font-size:13px}.agnext b{color:var(--ink)}
 </style>
-<div class="vh"><p>The agent takes every finding the scan left uncertain and works it like an analyst: it plans the cheapest check that could settle it, runs it through TRACE's guardrails, records what came back with a command anyone can rerun, and decides. No language model, no exploit requests, and the scan's own results are never changed. On a real bank it uses DNS only.</p>
+<div class="vh"><p>The agent takes every finding the scan left uncertain and works it like an analyst: it plans the cheapest check that could settle it, runs it through TRACE's guardrails, records what came back with a command anyone can rerun, and decides. It runs by itself after every monitoring scan, and you can run it on any scan. No language model, no exploit requests, and the scan's own results are never changed. On a real bank it uses DNS only.</p>
   <div><button class="btn" id="agrun">Run the agent on this scan</button></div></div>
 <div class="agloop"><b>Plan</b>→<b>Act</b><span>inside the guardrails</span>→<b>Observe</b>→<b>Decide</b><span>or stop and say what a human must check</span></div>
 <div class="agsum" id="agsum"></div>

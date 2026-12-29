@@ -82,6 +82,7 @@ def delete_scans(ids: list[str]) -> list[str]:
         for i in ids:
             if c.execute("DELETE FROM scans WHERE id=?", (i,)).rowcount:
                 c.execute("DELETE FROM feedback WHERE scan_id=?", (i,))
+                c.execute("DELETE FROM investigations WHERE scan_id=?", (i,))
                 gone.append(i)
     return gone
 

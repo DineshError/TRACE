@@ -200,6 +200,18 @@ def monitor(a):
             if full:
                 last_full = _t.time()
             store.save_scan(res, label=label)
+            if os.environ.get("TRACE_AGENT_AUTO", "1") != "0":
+                # The agent re-checks this scan's uncertain findings by itself (same guardrails: DNS only on a real bank).
+                try:
+                    from . import agent
+                    tools, _ = agent.tools_for(res)
+                    inv = agent.investigate(res, tools)
+                    store.save_investigation(inv)
+                    sm = inv["summary"]
+                    print(f"  agent: {sm['cases']} findings re-checked in {sm['steps']} steps, {sm['confirmed']} confirmed, "
+                          f"{sm['needs_human']} need a human, {sm['guardrail_stops']} guardrail stops, {sm['web_requests']} web requests")
+                except Exception as e:  # noqa: BLE001  (the monitor never stops because of the agent)
+                    print(f"  agent skipped: {type(e).__name__}: {e}")
             # Keep the history small: a quick check that found nothing is replaced by the next one.
             # Full scans and every scan that found a change are kept.
             if prev and prev.get("scan_kind") == "quick" and not prev.get("changes"):

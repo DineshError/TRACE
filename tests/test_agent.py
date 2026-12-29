@@ -160,3 +160,22 @@ def test_api_needs_the_key_and_stores_the_result(tmp_path, monkeypatch):
         assert r.status_code == 200 and r.json()["summary"]["exploit_requests"] == 0
         got = cl.get(f"/api/scans/{sid}/investigation").json()
         assert got["cases"] == r.json()["cases"]
+
+
+def test_monitor_runs_the_agent_after_each_scan_and_never_stops_because_of_it(monkeypatch, capsys, tmp_path):
+    from trace_easm import __main__ as M, store
+    monkeypatch.setattr(store, "DB", tmp_path / "m.db")
+    saved = []
+
+    def fake_run(source, scope, prev=None, scan_id="", mode="live"):
+        return {"scan_id": scan_id, "summary": {"assets": 0, "duration_s": 1}, "changes": [], "baseline_note": None, "mode": "live",
+                "engine_version": M.ENGINE_VERSION, "seed_domains": scope.seed_domains, "assets": [], "exposures": []}
+    monkeypatch.setattr(M, "run", fake_run)
+    monkeypatch.setattr(M.store, "save_investigation", lambda inv: saved.append(inv["scan_id"]))
+    monkeypatch.setattr("sys.argv", ["trace_easm", "monitor", "--live", "scopes/local-lab.yaml", "--every", "0", "--rounds", "2"])
+    M.main()
+    assert len(saved) == 2 and "agent: 0 findings re-checked" in capsys.readouterr().out
+    monkeypatch.setattr(agent, "investigate", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr("sys.argv", ["trace_easm", "monitor", "--live", "scopes/local-lab.yaml", "--every", "0", "--rounds", "2"])
+    M.main()
+    assert capsys.readouterr().out.count("agent skipped: ZeroDivisionError") == 2
