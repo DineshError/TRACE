@@ -325,7 +325,9 @@ def monitors(request: Request):
         out.append(row)
     from . import notify
     return {"controls": os.environ.get("TRACE_DEMO_CONTROLS", "1") != "0" and _key_ok(request),
-            "key_ok": _key_ok(request), "monitors": out, "alert_channels": notify.channels()}
+            "key_ok": _key_ok(request),
+            "locked": os.environ.get("TRACE_DEMO_CONTROLS", "1") != "0" and not _key_ok(request),
+            "monitors": out, "alert_channels": notify.channels()}
 
 
 @app.post("/api/monitors/{key}/start")
