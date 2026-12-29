@@ -1,0 +1,775 @@
+{
+ "org": "birchlab",
+ "observed_at": "2026-12-29T09:00:00Z",
+ "ct": [
+  {
+   "id": "bct-001",
+   "sans": [
+    "birch-fin.example",
+    "www.birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-002",
+   "sans": [
+    "netbanking.birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-003",
+   "sans": [
+    "cards.birch-fin.example",
+    "loans.birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-004",
+   "sans": [
+    "api.birch-fin.example",
+    "status.birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-005",
+   "sans": [
+    "careers.birch-fin.example",
+    "offers.birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-006",
+   "sans": [
+    "stg-netbanking.birch-fin.example",
+    "preprod-api.birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-007",
+   "sans": [
+    "qa-cards.birch-fin.example",
+    "sbx-api.birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-008",
+   "sans": [
+    "tst-loans.birch-fin.example",
+    "perf-netbanking.birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-009",
+   "sans": [
+    "birchpay.example",
+    "www.birchpay.example",
+    "pay.birchpay.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-010",
+   "sans": [
+    "birch-finance.example",
+    "www.birch-finance.example",
+    "app.birch-finance.example",
+    "mail.birch-finance.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-011",
+   "sans": [
+    "birchfin.example",
+    "www.birchfin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-012",
+   "sans": [
+    "netbanking.secure-birch-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-013",
+   "sans": [
+    "www.birch-fin-careers.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-014",
+   "sans": [
+    "www.birchtree-fin.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  },
+  {
+   "id": "bct-015",
+   "sans": [
+    "birch-fin.saashost.example"
+   ],
+   "issuer": "R11 Let's Encrypt",
+   "not_before": "2026-11-01"
+  }
+ ],
+ "dns": {
+  "birch-fin.example": {
+   "A": [
+    "203.0.113.40"
+   ],
+   "status": "NOERROR",
+   "MX": [
+    "mx.mailrelay.example"
+   ],
+   "NS": [
+    "ns1.dnshost.example",
+    "ns2.dnshost.example"
+   ],
+   "TXT": [
+    "trace-verify=birch-51c0de",
+    "v=spf1 include:_spf.mailrelay.example -all"
+   ]
+  },
+  "www.birch-fin.example": {
+   "A": [
+    "203.0.113.40"
+   ],
+   "status": "NOERROR",
+   "CNAME": "birch.cloudedge.example"
+  },
+  "netbanking.birch-fin.example": {
+   "A": [
+    "203.0.113.41"
+   ],
+   "status": "NOERROR",
+   "CNAME": "birch-nb.cloudedge.example"
+  },
+  "cards.birch-fin.example": {
+   "A": [
+    "203.0.113.40"
+   ],
+   "status": "NOERROR",
+   "CNAME": "birch.cloudedge.example"
+  },
+  "loans.birch-fin.example": {
+   "A": [
+    "203.0.113.40"
+   ],
+   "status": "NOERROR",
+   "CNAME": "birch.cloudedge.example"
+  },
+  "api.birch-fin.example": {
+   "A": [
+    "198.51.100.70"
+   ],
+   "status": "NOERROR"
+  },
+  "status.birch-fin.example": {
+   "A": [
+    "198.51.100.70"
+   ],
+   "status": "NOERROR"
+  },
+  "careers.birch-fin.example": {
+   "A": [
+    "198.51.100.70"
+   ],
+   "status": "NOERROR"
+  },
+  "offers.birch-fin.example": {
+   "A": [],
+   "status": "NOERROR",
+   "CNAME": "birch-offers.herokuapp.com",
+   "CNAME_target_status": "NXDOMAIN"
+  },
+  "birch-offers.herokuapp.com": {
+   "A": [],
+   "status": "NXDOMAIN"
+  },
+  "stg-netbanking.birch-fin.example": {
+   "A": [
+    "198.51.100.71"
+   ],
+   "status": "NOERROR"
+  },
+  "preprod-api.birch-fin.example": {
+   "A": [
+    "198.51.100.71"
+   ],
+   "status": "NOERROR"
+  },
+  "qa-cards.birch-fin.example": {
+   "A": [
+    "198.51.100.72"
+   ],
+   "status": "NOERROR"
+  },
+  "sbx-api.birch-fin.example": {
+   "A": [
+    "198.51.100.72"
+   ],
+   "status": "NOERROR"
+  },
+  "tst-loans.birch-fin.example": {
+   "A": [
+    "198.51.100.72"
+   ],
+   "status": "NOERROR"
+  },
+  "perf-netbanking.birch-fin.example": {
+   "A": [
+    "198.51.100.72"
+   ],
+   "status": "NOERROR"
+  },
+  "uat-api.birch-fin.example": {
+   "A": [
+    "198.51.100.71"
+   ],
+   "status": "NOERROR"
+  },
+  "dev-loans.birch-fin.example": {
+   "A": [
+    "198.51.100.72"
+   ],
+   "status": "NOERROR"
+  },
+  "qa-netbanking.birch-fin.example": {
+   "A": [
+    "198.51.100.72"
+   ],
+   "status": "NOERROR"
+  },
+  "birchpay.example": {
+   "A": [
+    "198.51.100.70"
+   ],
+   "status": "NOERROR",
+   "NS": [
+    "ns1.dnshost.example",
+    "ns2.dnshost.example"
+   ]
+  },
+  "pay.birchpay.example": {
+   "A": [
+    "198.51.100.70"
+   ],
+   "status": "NOERROR"
+  },
+  "www.birchpay.example": {
+   "A": [
+    "198.51.100.70"
+   ],
+   "status": "NOERROR"
+  },
+  "birch-finance.example": {
+   "A": [
+    "192.0.2.10"
+   ],
+   "status": "NOERROR",
+   "NS": [
+    "ns1.otherdns.example"
+   ]
+  },
+  "www.birch-finance.example": {
+   "A": [
+    "192.0.2.10"
+   ],
+   "status": "NOERROR"
+  },
+  "app.birch-finance.example": {
+   "A": [
+    "192.0.2.10"
+   ],
+   "status": "NOERROR"
+  },
+  "mail.birch-finance.example": {
+   "A": [
+    "192.0.2.10"
+   ],
+   "status": "NOERROR"
+  },
+  "birchfin.example": {
+   "A": [
+    "192.0.2.30"
+   ],
+   "status": "NOERROR",
+   "NS": [
+    "ns1.parking.example"
+   ]
+  },
+  "www.birchfin.example": {
+   "A": [
+    "192.0.2.30"
+   ],
+   "status": "NOERROR"
+  },
+  "secure-birch-fin.example": {
+   "A": [
+    "192.0.2.20"
+   ],
+   "status": "NOERROR",
+   "NS": [
+    "ns1.cheapdns.example"
+   ]
+  },
+  "netbanking.secure-birch-fin.example": {
+   "A": [
+    "192.0.2.20"
+   ],
+   "status": "NOERROR"
+  },
+  "birch-fin-careers.example": {
+   "A": [
+    "192.0.2.20"
+   ],
+   "status": "NOERROR",
+   "NS": [
+    "ns1.cheapdns.example"
+   ]
+  },
+  "www.birch-fin-careers.example": {
+   "A": [
+    "192.0.2.20"
+   ],
+   "status": "NOERROR"
+  },
+  "birchtree-fin.example": {
+   "A": [
+    "192.0.2.10"
+   ],
+   "status": "NOERROR",
+   "NS": [
+    "ns1.otherdns.example"
+   ]
+  },
+  "www.birchtree-fin.example": {
+   "A": [
+    "192.0.2.10"
+   ],
+   "status": "NOERROR"
+  },
+  "saashost.example": {
+   "A": [
+    "203.0.113.90"
+   ],
+   "status": "NOERROR",
+   "NS": [
+    "ns1.saashost.example"
+   ]
+  },
+  "birch-fin.saashost.example": {
+   "A": [
+    "203.0.113.90"
+   ],
+   "status": "NOERROR",
+   "CNAME": "tenant.cloudedge.example"
+  }
+ },
+ "rdap": {
+  "birch-fin.example": {
+   "registrant_org": "Birch Finance Ltd",
+   "ns": [
+    "ns1.dnshost.example",
+    "ns2.dnshost.example"
+   ]
+  },
+  "birchpay.example": {
+   "registrant_org": "Birch Finance Ltd",
+   "ns": [
+    "ns1.dnshost.example",
+    "ns2.dnshost.example"
+   ]
+  },
+  "birch-finance.example": {
+   "registrant_org": "Birch Finance Advisors LLP",
+   "ns": [
+    "ns1.otherdns.example"
+   ]
+  },
+  "birchfin.example": {
+   "registrant_org": "REDACTED FOR PRIVACY",
+   "ns": [
+    "ns1.parking.example"
+   ]
+  },
+  "secure-birch-fin.example": {
+   "registrant_org": "REDACTED FOR PRIVACY",
+   "ns": [
+    "ns1.cheapdns.example"
+   ]
+  },
+  "birch-fin-careers.example": {
+   "registrant_org": "REDACTED FOR PRIVACY",
+   "ns": [
+    "ns1.cheapdns.example"
+   ]
+  },
+  "birchtree-fin.example": {
+   "registrant_org": "Birchtree Fintech Pvt Ltd",
+   "ns": [
+    "ns1.otherdns.example"
+   ]
+  },
+  "saashost.example": {
+   "registrant_org": "SaaSHost Inc",
+   "ns": [
+    "ns1.saashost.example"
+   ]
+  }
+ },
+ "asn": {
+  "203.0.113.40": {
+   "asn": 64510,
+   "org": "CLOUDEDGE",
+   "prefix": "203.0.113.0/24"
+  },
+  "203.0.113.41": {
+   "asn": 64510,
+   "org": "CLOUDEDGE",
+   "prefix": "203.0.113.0/24"
+  },
+  "198.51.100.70": {
+   "asn": 64520,
+   "org": "BIRCH-FIN-NET",
+   "prefix": "198.51.100.0/24"
+  },
+  "198.51.100.71": {
+   "asn": 64520,
+   "org": "BIRCH-FIN-NET",
+   "prefix": "198.51.100.0/24"
+  },
+  "198.51.100.72": {
+   "asn": 64520,
+   "org": "BIRCH-FIN-NET",
+   "prefix": "198.51.100.0/24"
+  },
+  "192.0.2.10": {
+   "asn": 64601,
+   "org": "OTHERHOST",
+   "prefix": "192.0.2.0/24"
+  },
+  "192.0.2.20": {
+   "asn": 64602,
+   "org": "BULLETHOST",
+   "prefix": "192.0.2.0/24"
+  },
+  "192.0.2.30": {
+   "asn": 64603,
+   "org": "PARKING-CO",
+   "prefix": "192.0.2.0/24"
+  },
+  "203.0.113.90": {
+   "asn": 64510,
+   "org": "CLOUDEDGE",
+   "prefix": "203.0.113.0/24"
+  }
+ },
+ "http": {
+  "www.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch Finance | Home",
+   "html": "<html><head><title>Birch Finance | Home</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Savings, cards and loans from Birch Finance.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "netbanking.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch NetBanking | Sign in",
+   "html": "<html><head><title>Birch NetBanking | Sign in</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Sign in to Birch NetBanking. corebank-ledger.internal status: ok</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "cards.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch Cards",
+   "html": "<html><head><title>Birch Cards</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Credit and debit cards.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "loans.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch Loans",
+   "html": "<html><head><title>Birch Loans</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Home and personal loans.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "api.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch API",
+   "html": "<html><head><title>Birch API</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>{\"service\":\"birch-api\",\"status\":\"ok\"}</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "status.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch Finance status",
+   "html": "<html><head><title>Birch Finance status</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>All systems operational.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "careers.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Careers at Birch Finance",
+   "html": "<html><head><title>Careers at Birch Finance</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Join Birch Finance.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "stg-netbanking.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch NetBanking (staging)",
+   "html": "<html><head><title>Birch NetBanking (staging)</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Staging build of NetBanking.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nDisallow: /",
+   "scripts": []
+  },
+  "preprod-api.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch API pre-production",
+   "html": "<html><head><title>Birch API pre-production</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>{\"service\":\"birch-api\",\"env\":\"preprod\"}</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nDisallow: /",
+   "scripts": []
+  },
+  "qa-cards.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch Cards QA",
+   "html": "<html><head><title>Birch Cards QA</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>QA environment for cards.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nDisallow: /",
+   "scripts": []
+  },
+  "sbx-api.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch API sandbox",
+   "html": "<html><head><title>Birch API sandbox</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Developer sandbox. Test data only.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "tst-loans.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch Loans test",
+   "html": "<html><head><title>Birch Loans test</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Test build of loans.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nDisallow: /",
+   "scripts": []
+  },
+  "perf-netbanking.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch NetBanking load test",
+   "html": "<html><head><title>Birch NetBanking load test</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Performance test copy of NetBanking.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nDisallow: /",
+   "scripts": []
+  },
+  "uat-api.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch API UAT",
+   "html": "<html><head><title>Birch API UAT</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>{\"service\":\"birch-api\",\"env\":\"uat\"}</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nDisallow: /",
+   "scripts": []
+  },
+  "dev-loans.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch Loans dev",
+   "html": "<html><head><title>Birch Loans dev</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Development build.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nDisallow: /",
+   "scripts": []
+  },
+  "qa-netbanking.birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "Birch NetBanking QA",
+   "html": "<html><head><title>Birch NetBanking QA</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>QA environment.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nDisallow: /",
+   "scripts": []
+  },
+  "pay.birchpay.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "BirchPay checkout",
+   "html": "<html><head><title>BirchPay checkout</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Pay securely with BirchPay, by Birch Finance.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "www.birchpay.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx/1.24.0"
+   },
+   "title": "BirchPay",
+   "html": "<html><head><title>BirchPay</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>BirchPay by Birch Finance.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "www.birch-finance.example": {
+   "status": 200,
+   "headers": {
+    "Server": "Apache"
+   },
+   "title": "Birch Finance Advisors LLP",
+   "html": "<html><head><title>Birch Finance Advisors LLP</title><script>gtag(\"config\",\"G-BFA20190\")</script></head><body>Wealth advisory from Birch Finance Advisors LLP, London.</body></html>",
+   "favicon_mmh3": 55120931,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "app.birch-finance.example": {
+   "status": 200,
+   "headers": {
+    "Server": "Apache"
+   },
+   "title": "Birch Finance Advisors client portal",
+   "html": "<html><head><title>Birch Finance Advisors client portal</title><script>gtag(\"config\",\"G-BFA20190\")</script></head><body>Client login.</body></html>",
+   "favicon_mmh3": 55120931,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "www.birchfin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "parking"
+   },
+   "title": "birchfin.example is for sale",
+   "html": "<html><head><title>birchfin.example is for sale</title><script>gtag(\"config\",\"G-PARK0001\")</script></head><body>This domain may be for sale.</body></html>",
+   "favicon_mmh3": 11111111,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "netbanking.secure-birch-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx"
+   },
+   "title": "Birch NetBanking | Sign in",
+   "html": "<html><head><title>Birch NetBanking | Sign in</title><script>gtag(\"config\",\"G-BIRCH5521\")</script></head><body>Sign in to Birch NetBanking.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "www.birch-fin-careers.example": {
+   "status": 200,
+   "headers": {
+    "Server": "nginx"
+   },
+   "title": "Birch Fin Careers - apply now",
+   "html": "<html><head><title>Birch Fin Careers - apply now</title><script>gtag(\"config\",\"G-JOBS7777\")</script></head><body>Pay a registration fee to apply.</body></html>",
+   "favicon_mmh3": 772615004,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "www.birchtree-fin.example": {
+   "status": 200,
+   "headers": {
+    "Server": "Apache"
+   },
+   "title": "Birchtree Fintech",
+   "html": "<html><head><title>Birchtree Fintech</title><script>gtag(\"config\",\"G-BTREE001\")</script></head><body>Payroll software for startups.</body></html>",
+   "favicon_mmh3": 99887766,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  },
+  "birch-fin.saashost.example": {
+   "status": 200,
+   "headers": {
+    "Server": "CloudEdge",
+    "Via": "1.1 cloudedge"
+   },
+   "title": "Birch & Co Interiors",
+   "html": "<html><head><title>Birch & Co Interiors</title><script>gtag(\"config\",\"G-SAAS4242\")</script></head><body>Furniture store hosted on SaaSHost.</body></html>",
+   "favicon_mmh3": 31313131,
+   "robots": "User-agent: *\nAllow: /",
+   "scripts": []
+  }
+ },
+ "js": {},
+ "banners": {},
+ "ports": {},
+ "archive": [],
+ "probes": {}
+}

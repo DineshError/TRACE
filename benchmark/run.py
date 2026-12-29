@@ -218,6 +218,9 @@ def main():
                "apis": apim, "technology": techm, "cve": cvem, "third_parties": thirdm, "threat_intel": tim, "monitoring": monm,
                "risk": riskm, "performance": perf,
                "caveat": "Small lab built by the team. Shows the method end to end; not an accuracy claim for the open internet."}
+    # Held-out lab: evaluated with the calibration just fitted on Acme only (Birch is never used to fit anything).
+    from benchmark.holdout import evaluate as holdout_evaluate
+    results["holdout"] = holdout_evaluate()
     (OUT / "results.json").write_text(json.dumps(results, indent=2))
     md = ["# TRACE benchmark (Acme Lab)", "", results["caveat"], "",
           "| Area | Metric | Result |", "|---|---|---|",

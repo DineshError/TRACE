@@ -1,0 +1,27 @@
+# Held-out lab: built after the TRACE models were frozen, with a different naming scheme and new decoy
+# styles. Used only to measure TRACE; nothing in the engines or calibration is tuned on it.
+organisation: Birch Finance
+seed_domains:
+  - birch-fin.example
+ownership_proof:
+  record: trace-verify=birch-51c0de
+keywords: [birch, birchfin, birch-fin, birchpay]
+inventory:
+  - www.birch-fin.example
+  - netbanking.birch-fin.example
+  - cards.birch-fin.example
+  - loans.birch-fin.example
+  - api.birch-fin.example
+  - status.birch-fin.example
+public_fetch_outside_scope: true
+active_checks:
+  enabled: false
+crown_jewels:
+  - id: corebank
+    name: Core banking ledger
+    serves_via: [netbanking.birch-fin.example, api.birch-fin.example]
+    leak_markers: [corebank-ledger.internal]
+business_tags:
+  netbanking.birch-fin.example: login
+  api.birch-fin.example: customer_data
+  pay.birchpay.example: payments

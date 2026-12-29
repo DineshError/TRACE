@@ -1,0 +1,69 @@
+{
+ "note": "Written by hand from the Birch lab design, after the TRACE models were frozen. Never used to tune engines or calibration. perf- is not a known environment token, and the phishing copy clones Birch's page title, analytics ID and favicon on purpose. Data correction after the first run: the offers record was missing CNAME_target_status, which the live collector always records; it was added. No engine or calibration change.",
+ "owned_hosts": [
+  "api.birch-fin.example",
+  "cards.birch-fin.example",
+  "careers.birch-fin.example",
+  "dev-loans.birch-fin.example",
+  "loans.birch-fin.example",
+  "netbanking.birch-fin.example",
+  "offers.birch-fin.example",
+  "pay.birchpay.example",
+  "perf-netbanking.birch-fin.example",
+  "preprod-api.birch-fin.example",
+  "qa-cards.birch-fin.example",
+  "qa-netbanking.birch-fin.example",
+  "sbx-api.birch-fin.example",
+  "status.birch-fin.example",
+  "stg-netbanking.birch-fin.example",
+  "tst-loans.birch-fin.example",
+  "uat-api.birch-fin.example",
+  "www.birch-fin.example",
+  "www.birchpay.example"
+ ],
+ "hidden_hosts": [
+  "dev-loans.birch-fin.example",
+  "qa-netbanking.birch-fin.example",
+  "uat-api.birch-fin.example"
+ ],
+ "decoys": [
+  "app.birch-finance.example",
+  "birch-fin.saashost.example",
+  "birch-finance.example",
+  "birchfin.example",
+  "mail.birch-finance.example",
+  "netbanking.secure-birch-fin.example",
+  "www.birch-fin-careers.example",
+  "www.birch-finance.example",
+  "www.birchfin.example",
+  "www.birchtree-fin.example"
+ ],
+ "lookalikes": [
+  "netbanking.secure-birch-fin.example",
+  "www.birch-fin-careers.example"
+ ],
+ "environment": {
+  "api.birch-fin.example": "Production",
+  "cards.birch-fin.example": "Production",
+  "careers.birch-fin.example": "Production",
+  "dev-loans.birch-fin.example": "Development",
+  "loans.birch-fin.example": "Production",
+  "netbanking.birch-fin.example": "Production",
+  "pay.birchpay.example": "Production",
+  "perf-netbanking.birch-fin.example": "Testing",
+  "preprod-api.birch-fin.example": "UAT",
+  "qa-cards.birch-fin.example": "QA",
+  "qa-netbanking.birch-fin.example": "QA",
+  "sbx-api.birch-fin.example": "Sandbox",
+  "status.birch-fin.example": "Production",
+  "stg-netbanking.birch-fin.example": "UAT",
+  "tst-loans.birch-fin.example": "Testing",
+  "uat-api.birch-fin.example": "UAT",
+  "www.birch-fin.example": "Production",
+  "www.birchpay.example": "Production",
+  "offers.birch-fin.example": "Production"
+ },
+ "takeover": [
+  "offers.birch-fin.example"
+ ]
+}

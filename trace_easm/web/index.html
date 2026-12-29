@@ -444,6 +444,7 @@ details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding
   <div class="card"><h3>CVE precision: version matching vs TRACE</h3><div id="bmcve"></div></div>
   <div class="card"><h3>Details</h3><div class="tw"><table><tbody id="bmtable"></tbody></table></div></div>
 </div>
+<div class="card" style="margin-top:16px"><h3>Proof for every model</h3><p class="note" style="margin:0 0 10px">What each model does, what it was fitted on, how it was tested, and its known limits. Acme Lab is the development lab; Birch Lab is a held-out lab built after the models were frozen.</p><div id="bmproof"></div></div>
 <p class="note" id="bmcaveat" style="margin-top:12px"></p>
 </section>
 </main>
@@ -925,7 +926,40 @@ $('#applyplan').addEventListener('click',function(){applied={};R.plan.steps.forE
 $('#clearfix').addEventListener('click',function(){applied={};$$('#fixlist input').forEach(function(i){i.checked=false});updateRem()});
 
 /* ---------- benchmark ---------- */
-function renderBench(){if(!BM){$('#bmtiles').innerHTML='<div class="card empty">Run <span class="mono">python -m benchmark.run</span> to produce results.</div>';return}
+function proofCards(){var B=BM,H=B.holdout||null,f=function(x){return x==null?'\u2013':(typeof x==='number'?(x<=1?x.toFixed(2):x):x)};
+  var at=B.attribution||{},cal=B.calibration||{},en=B.environment||{},di=B.discovery||{},cv=B.cve||{},ti=B.threat_intel||{},tp=B.third_parties||{};
+  var cards=[
+   {n:'Ownership model',m:'Weakly supervised logistic regression with isotonic calibration; exact SHAP explanations',fit:'Labelling rules (own registered domain, known decoys) on Acme Lab; calibration map fitted on Acme only',
+    acme:'Precision '+f(at.precision)+' / recall '+f(at.recall)+'; decoys rejected '+(at.decoys_rejected!=null?at.decoys_rejected+'/'+at.decoys:'\u2013')+'; calibration error '+f(cal.ece_raw)+' \u2192 '+f(cal.ece_calibrated_loo)+' (leave-one-out)',
+    held:H?('Precision '+f(H.ownership.precision)+' / recall '+f(H.ownership.recall)+'; decoys rejected '+H.decoys.rejected+'/'+H.decoys.total+', including a phishing copy that clones the real analytics ID and favicon, and a stranger on the same CDN network'):null,
+    lim:'Needs some evidence beyond the name (name servers, registrant, analytics ID, favicon, network); a host with none of these stays uncertain.'},
+   {n:'Environment classifier',m:'Whole-word name tokens plus a TF-IDF text model; page wording alone needs 50% and an explicit cue to call a page non-production',fit:'Generic public corpus (intel/env_corpus.json), not lab pages',
+    acme:'Accuracy '+(en.accuracy!=null?Math.round(en.accuracy*100)+'%':'\u2013')+' of '+(en.n||'\u2013')+' hosts',
+    held:H?('Accuracy '+Math.round(H.environment.accuracy*100)+'% of '+H.environment.n+' hosts (first run 88%; the fix is a general rule and also raised Acme from 90% to 95%)'):null,
+    lim:'Unknown environment words (e.g. perf-) fall back to page text.'},
+   {n:'Subdomain predictor',m:'Learns the organisation\u2019s own naming (environment \u00d7 function) and tests the top guesses in DNS',fit:'Names seen in certificate logs for the target itself',
+    acme:(di.predictor_hits?di.predictor_hits.length:'\u2013')+' hidden hosts found from '+(di.predictor_queries||'\u2013')+' DNS queries ('+(di.hidden_hosts_found||'')+')',
+    held:H?('Hidden hosts found: '+H.discovery.hidden_hosts_found+' from '+H.discovery.predictor_queries+' queries'):null,
+    lim:'Only guesses words the organisation already uses publicly; kept that way to limit DNS traffic to the bank.'},
+   {n:'CVE precondition reasoner',m:'Version match, then each CVE\u2019s preconditions checked against evidence by plain code; never sends exploits',fit:'Preconditions extracted from public advisories, reviewed and cached',
+    acme:'Precision '+f((cv.naive_version_matching||{}).precision)+' \u2192 '+f((cv.trace_reasoner||{}).precision)+'; false alerts '+((cv.naive_version_matching||{}).fp)+' \u2192 '+((cv.trace_reasoner||{}).fp),held:null,
+    lim:'Conditions that need an exploit to confirm stay \u201cLikely\u201d; held-out CVE test not built yet.'},
+   {n:'Threat-intel entity resolution',m:'Evidence-weighted matching with source reliability; corroboration needs two independent sources',fit:'Rules and weights set by hand',
+    acme:'Precision '+f((ti.org_matching_scan_2||{}).precision)+' / recall '+f((ti.org_matching_scan_2||{}).recall)+'; look-alike companies rejected: '+f(ti.look_alike_companies_rejected),held:null,lim:'Depends on which feeds the bank licenses.'},
+   {n:'Takeover and vendor checks',m:'CNAME targets matched to a vendor catalogue; Critical only when the name is proven claimable',fit:'Public vendor documentation',
+    acme:'Vendors precision '+f(tp.precision)+' / recall '+f(tp.recall)+'; takeover found: '+(tp.takeover_detected?'yes':'no'),
+    held:H?('Takeover found: '+(H.takeover.detected.length?'yes ('+H.takeover.detected.join(', ')+')':'no')):null,lim:'DNS cannot prove who owns a target domain; those stay \u201cNeeds verification\u201d.'},
+   {n:'Email and certificate checks',m:'Rules on SPF, DMARC, DKIM, CAA records and certificate-log dates',fit:'RFC rules; no training',
+    acme:'Unit tests for each rule, including DNS failures never reported as missing',held:'Real AU Bank scan: SPF and DMARC strict on both domains (no false alarm); missing CAA on au.bank.in found',lim:'TLS versions and ciphers need a server connection; not checked passively.'}
+  ];
+  return cards.map(function(c){return '<div class="xbox" style="margin:8px 0"><b>'+esc(c.n)+'</b><div class="note" style="margin:2px 0 6px">'+esc(c.m)+'</div>'+
+    '<div style="display:grid;grid-template-columns:150px 1fr;gap:4px 12px;font-size:13px">'+
+    '<span class="note">Fitted on</span><span>'+esc(c.fit)+'</span>'+
+    '<span class="note">Acme Lab (development)</span><span>'+esc(c.acme)+'</span>'+
+    '<span class="note">Held-out / real data</span><span>'+esc(c.held||'Not tested on held-out data yet')+'</span>'+
+    '<span class="note">Known limit</span><span>'+esc(c.lim)+'</span></div></div>'}).join('')+
+    '<p class="note">Reproduce: <span class="mono">python -m benchmark.run</span> (Acme and Birch) or <span class="mono">python -m benchmark.holdout</span> (Birch only).</p>'}
+function renderBench(){if(BM&&$('#bmproof'))$('#bmproof').innerHTML=proofCards();if(!BM){$('#bmtiles').innerHTML='<div class="card empty">Run <span class="mono">python -m benchmark.run</span> to produce results.</div>';return}
   var b=BM,d=b.discovery,a=b.attribution,c=b.cve,ca=b.calibration;
   $('#bmsub').textContent='Measured against hand-written ground truth: '+b.dataset+'.';
   $('#bmtiles').innerHTML=[['Discovery',d.found+'/'+d.owned_hosts_in_truth,'owned hosts found; '+pct(d.recall_without_prediction)+' without the predictor'],

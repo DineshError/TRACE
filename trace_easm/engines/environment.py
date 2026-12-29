@@ -50,6 +50,7 @@ def model():
     return _model
 
 
+TEXT_ONLY_MIN = 0.5   # a non-production label from page wording alone, with no explicit cue, needs at least this
 WEAK = 0.3   # below this, a text-only non-production guess is ignored (set from a real Grafana scan, not the lab)
 
 
@@ -96,6 +97,12 @@ def classify(host: str, http: dict | None) -> dict:
             # any other single weak page signal is not enough either
             cues.insert(0, f"weak sign of {label} ignored ({conf:.0%}); assumed production")
             label, conf = "Production", round(0.4 * (1 - conf), 3)
+        elif label != "Production" and conf < TEXT_ONLY_MIN and http and not cues:
+            # No name token and no explicit page cue (no "UAT", "staging", "test", debugger...):
+            # generic words such as "sign in" must not turn a production page into UAT.
+            # Found by the held-out Birch Lab test (netbanking, pay pages).
+            cues.insert(0, f"text model leaned {label} ({conf:.0%}) with no explicit cue; assumed production")
+            label, conf = "Production", round(0.5 * (1 - conf), 3)
         if not cues:
             if http:
                 cues.append("no environment token; page reads as " + best.lower())

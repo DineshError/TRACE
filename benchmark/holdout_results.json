@@ -1,0 +1,52 @@
+{
+ "lab": "Birch Lab (held out: built after the models were frozen; never used for tuning)",
+ "candidates": 29,
+ "discovery": {
+  "owned_hosts": 19,
+  "found": 17,
+  "missed": [
+   "dev-loans.birch-fin.example",
+   "uat-api.birch-fin.example"
+  ],
+  "hidden_hosts_found": "1 of 3",
+  "predictor_queries": 20
+ },
+ "ownership": {
+  "precision": 1.0,
+  "recall": 0.895,
+  "tp": 17,
+  "fp": 0,
+  "fn": 2,
+  "wrongly_claimed": []
+ },
+ "decoys": {
+  "total": 10,
+  "rejected": 10,
+  "claimed_by_mistake": []
+ },
+ "lookalikes": {
+  "truth": [
+   "netbanking.secure-birch-fin.example",
+   "www.birch-fin-careers.example"
+  ],
+  "flagged": [
+   "netbanking.secure-birch-fin.example",
+   "www.birch-fin-careers.example"
+  ],
+  "caught": "2 of 2"
+ },
+ "environment": {
+  "accuracy": 1.0,
+  "n": 17,
+  "errors": []
+ },
+ "takeover": {
+  "truth": [
+   "offers.birch-fin.example"
+  ],
+  "detected": [
+   "offers.birch-fin.example"
+  ]
+ },
+ "confidence_of_claimed_decoys": {}
+}

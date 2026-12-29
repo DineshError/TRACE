@@ -1,6 +1,6 @@
 {
   "dataset": "Acme Lab (fictional organisation, reserved .example domain), 2 recorded scans",
-  "generated_at": "2026-12-17T14:21:19Z",
+  "generated_at": "2026-12-29T07:29:28Z",
   "discovery": {
     "owned_hosts_in_truth": 21,
     "found": 21,
@@ -46,12 +46,12 @@
     ]
   },
   "environment": {
-    "accuracy": 0.9048,
+    "accuracy": 0.9524,
     "n": 21,
     "confusion": {
       "Production": {
-        "Production": 9,
-        "UAT": 2,
+        "Production": 10,
+        "UAT": 1,
         "QA": 0,
         "Development": 0,
         "Testing": 0,
@@ -99,11 +99,6 @@
       }
     },
     "errors": [
-      {
-        "host": "www.acme-legacy.example",
-        "truth": "Production",
-        "predicted": "UAT"
-      },
       {
         "host": "auth.acme-lab.example",
         "truth": "Production",
@@ -320,22 +315,74 @@
     "note": "Modelled, illustrative probabilities used to rank fixes, not a forecast."
   },
   "performance": {
-    "pipeline_seconds_median": 0.047,
+    "pipeline_seconds_median": 0.079,
     "runs": 5,
     "stage_seconds": {
       "collect": 0.001,
-      "attribution": 0.011,
-      "prediction": 0.013,
-      "environment": 0.019,
-      "technology": 0.001,
+      "attribution": 0.022,
+      "prediction": 0.028,
+      "environment": 0.025,
+      "technology": 0.0,
       "apis": 0.0,
       "cve": 0.001,
-      "third_parties": 0.0,
+      "third_parties": 0.001,
       "risk_scoring": 0.0,
       "threat_intel": 0.001,
       "risk": 0.001
     },
     "hosts_processed": 31
   },
-  "caveat": "Small lab built by the team. Shows the method end to end; not an accuracy claim for the open internet."
+  "caveat": "Small lab built by the team. Shows the method end to end; not an accuracy claim for the open internet.",
+  "holdout": {
+    "lab": "Birch Lab (held out: built after the models were frozen; never used for tuning)",
+    "candidates": 29,
+    "discovery": {
+      "owned_hosts": 19,
+      "found": 17,
+      "missed": [
+        "dev-loans.birch-fin.example",
+        "uat-api.birch-fin.example"
+      ],
+      "hidden_hosts_found": "1 of 3",
+      "predictor_queries": 20
+    },
+    "ownership": {
+      "precision": 1.0,
+      "recall": 0.895,
+      "tp": 17,
+      "fp": 0,
+      "fn": 2,
+      "wrongly_claimed": []
+    },
+    "decoys": {
+      "total": 10,
+      "rejected": 10,
+      "claimed_by_mistake": []
+    },
+    "lookalikes": {
+      "truth": [
+        "netbanking.secure-birch-fin.example",
+        "www.birch-fin-careers.example"
+      ],
+      "flagged": [
+        "netbanking.secure-birch-fin.example",
+        "www.birch-fin-careers.example"
+      ],
+      "caught": "2 of 2"
+    },
+    "environment": {
+      "accuracy": 1.0,
+      "n": 17,
+      "errors": []
+    },
+    "takeover": {
+      "truth": [
+        "offers.birch-fin.example"
+      ],
+      "detected": [
+        "offers.birch-fin.example"
+      ]
+    },
+    "confidence_of_claimed_decoys": {}
+  }
 }
