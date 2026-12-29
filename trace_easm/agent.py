@@ -27,12 +27,12 @@ SKIPPED = "skipped"          # a check the guardrails did not allow
 FAILED = "failed"            # a lookup that errored: proves nothing either way
 MAX_STEPS_PER_CASE = 6
 MAX_CASES = 25
-ASK = {"cname_now": "does the record still point to the same place", "target_status": "does the target exist",
+ASK = {"fake_ns": "who runs its DNS", "bank_ns": "who runs the bank's DNS", "cname_now": "does the record still point to the same place", "target_status": "does the target exist",
        "target_registered": "is the target's domain registered", "caa_now": "is there a CAA record now",
        "dkim_now": "what key is published now", "alive": "does the host still exist", "page": "does its web server answer",
        "version_now": "which version it reports now", "conditions": "can the open conditions be tested safely",
        "host_alive": "is the named host live", "mail_domain": "does the address domain receive mail",
-       "fake_alive": "is the look-alike live"}
+       "fake_alive": "does the look-alike exist"}
 
 
 # ---------------------------------------------------------------- tools
@@ -97,6 +97,12 @@ class LiveTools(Tools):
     def caa(self, name):
         v = self._q(name, "CAA")
         return v, (f"CAA: {'; '.join(v)}" if v else "no CAA record" if v == [] else "lookup failed"), f"dig +short CAA {name}"
+
+    def ns(self, name):
+        d = apex_of(name)
+        v = self._q(d, "NS")
+        v = sorted(x.rstrip(".").lower() for x in v) if v else v
+        return v, (f"{d} name servers: {', '.join(v[:4])}" if v else "no name servers" if v == [] else "lookup failed"), f"dig +short NS {d}"
 
     def mx(self, name):
         v = self._q(name, "MX")
@@ -164,7 +170,7 @@ class ReplayTools(Tools):
     def txt(self, name):
         return None, "not recorded in the lab data", f"dig +short TXT {name}"
 
-    caa = mx = txt
+    caa = mx = ns = txt
 
     def page(self, host):
         h = self.raw.get("http", {}).get(host)
@@ -396,11 +402,11 @@ def _cve_case(c):
                 f"{c['verdict']}, from the scan", acts, decide, fallback, ref=c.get("key", ""))
 
 
-def _lead_case(lead, owned):
+def _lead_case(lead, owned, seeds=()):
     ind = lead.get("indicators") or {}
     hosts = ([lead["asset"]] if lead.get("asset") in owned else [h for h in ind.get("hosts", []) if h in owned])[:1]
     doms = [] if hosts else sorted({e.split("@")[-1] for e in ind.get("emails", []) + ind.get("accounts", [])})[:1]
-    fake = [] if hosts or doms else [d for d in ind.get("domains", []) if d not in owned][:1]
+    fake = [] if hosts or doms or not seeds else [d for d in ind.get("domains", []) if d not in owned][:1]
 
     def decide(f):
         if f.get("host_alive") == "NOERROR":
@@ -409,9 +415,13 @@ def _lead_case(lead, owned):
                       f"Rotate credentials or secrets used on {hosts[0]} and check its logs.")
         if f.get("host_alive") == "NXDOMAIN":
             return _o("Downgraded", f"The lead names {hosts[0]}, which no longer exists.")
-        if f.get("fake_alive") == "NOERROR":
-            return _o("Raised", f"The look-alike {fake[0]} is live in DNS right now: customers can reach it.",
-                      f"Request a takedown of {fake[0]} with the registrar and CERT-In, and warn customers.")
+        if f.get("fake_alive") == "NOERROR" and isinstance(f.get("fake_ns"), list) and isinstance(f.get("bank_ns"), list):
+            if f["fake_ns"] and set(f["fake_ns"]) & set(f["bank_ns"]):
+                return _o("Downgraded", f"{fake[0]} uses the same name servers as the bank, so it is most likely the bank's own "
+                                        "defensive registration.", "Confirm with the domain team, then mark it as owned.")
+            return _o("Needs a human", f"{fake[0]} exists and is run by other name servers. Existing is not proof of abuse: it may be "
+                                       "parked, another business, or a phishing site. DNS cannot tell which.",
+                      f"Check the WHOIS and the page of {fake[0]} from a safe browser before any takedown request.")
         if f.get("fake_alive") == "NXDOMAIN":
             return _o("Downgraded", f"The look-alike {fake[0]} no longer exists in DNS.", "Keep it on watch in case it returns.")
         if isinstance(f.get("mail_domain"), list):
@@ -423,6 +433,9 @@ def _lead_case(lead, owned):
         return None
 
     def fallback(f):
+        if fake and f.get("fake_alive") == "NOERROR":
+            return _o("Needs a human", f"{fake[0]} exists, but DNS cannot say who runs it.",
+                      f"Check the WHOIS and the page of {fake[0]} from a safe browser before any takedown request.")
         if FAILED in f.values():
             return _o("Could not check", "The lookup gave no answer, which proves nothing either way.",
                       "Run the agent again later; the lead stays as the scan left it.")
@@ -432,7 +445,11 @@ def _lead_case(lead, owned):
     if hosts:
         acts.append(Action("host_alive", f"ask DNS whether {hosts[0]} is live", lambda t: t.status(hosts[0])))
     if fake:
-        acts.append(Action("fake_alive", f"ask DNS whether the look-alike {fake[0]} is live", lambda t: t.status(fake[0])))
+        acts.append(Action("fake_alive", f"ask DNS whether the look-alike {fake[0]} exists", lambda t: t.status(fake[0])))
+        acts.append(Action("fake_ns", f"look up the name servers of {fake[0]}", lambda t: t.ns(fake[0]), needs=("fake_alive",),
+                           when=lambda f: f["fake_alive"] == "NOERROR"))
+        acts.append(Action("bank_ns", f"look up the bank's own name servers ({seeds[0]})", lambda t: t.ns(seeds[0]), cost=2,
+                           needs=("fake_ns",), when=lambda f: isinstance(f["fake_ns"], list)))
     if doms:
         acts.append(Action("mail_domain", f"look up mail servers for {doms[0]}", lambda t: t.mx(doms[0]), cost=2))
     return Case("Threat-intel lead", lead.get("title", lead["id"]), "Is this lead about something of ours that is live?",
@@ -464,7 +481,7 @@ def cases_for(result: dict) -> list[Case]:
             out.append(_cve_case(c))
     for l in (result.get("threat_intel") or {}).get("leads", []):
         if l.get("status") in ("Needs review", "Lead"):
-            out.append(_lead_case(l, owned))
+            out.append(_lead_case(l, owned, list(result.get("seed_domains") or [])))
     for e in result.get("exposures", []):
         if e["type"] == "nonprod_public":
             out.append(_nonprod_case(e["host"], env.get(e["host"]) or "non-production", ""))

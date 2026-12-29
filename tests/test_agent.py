@@ -179,3 +179,26 @@ def test_monitor_runs_the_agent_after_each_scan_and_never_stops_because_of_it(mo
     monkeypatch.setattr("sys.argv", ["trace_easm", "monitor", "--live", "scopes/local-lab.yaml", "--every", "0", "--rounds", "2"])
     M.main()
     assert capsys.readouterr().out.count("agent skipped: ZeroDivisionError") == 2
+
+
+def test_a_look_alike_is_never_raised_just_for_existing():
+    class R(FakeRes):
+        def q_strict(self, host, rtype):
+            self.asked.append((host, rtype))
+            if rtype == "NS":
+                return {"bank.example": ["ns1.bankdns.example."], "bank-online.example": ["ns1.bankdns.example."],
+                        "bank-login.example": ["ns1.cheap-host.example."]}.get(host, [])
+            return []
+
+        def status_of(self, name):
+            return "NOERROR"
+    tools = agent.LiveTools(FakeSource(R("")), Scope.quick("bank.example"))
+    leads = [{"id": f"l{i}", "status": "Lead", "title": f"Look-alike site {d}", "indicators": {"domains": [d]}, "sources": ["ct"]}
+             for i, d in enumerate(["bank-online.example", "bank-login.example"])]
+    out = agent.investigate({"scan_id": "x", "seed_domains": ["bank.example"], "assets": [], "exposures": [],
+                             "threat_intel": {"leads": leads}}, tools)
+    v = {c["target"]: c for c in out["cases"]}
+    assert v["Look-alike site bank-online.example"]["verdict"] == "Downgraded"          # same DNS as the bank: its own
+    other = v["Look-alike site bank-login.example"]
+    assert other["verdict"] == "Needs a human" and "not proof of abuse" in other["summary"]
+    assert out["summary"]["raised"] == 0 and out["summary"]["web_requests"] == 0
