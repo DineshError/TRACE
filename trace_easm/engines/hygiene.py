@@ -24,7 +24,7 @@ from ..models import ev
 DKIM_SELECTORS = ["default", "selector1", "selector2", "google", "k1", "k2", "s1", "s2", "mail", "dkim",
                   "smtp", "mx", "zoho", "mandrill", "pm", "sendgrid", "amazonses"]
 SPF_LOOKUP_TERMS = ("include:", "a", "a:", "mx", "mx:", "ptr", "exists:", "redirect=")
-EXPIRY_WARN_DAYS = 21
+EXPIRY_WARN_DAYS = 7
 
 
 def _join(txt: str) -> str:
@@ -167,7 +167,7 @@ def email_security(obs: dict, seeds: list[str]) -> dict:
                 bits = _dkim_bits(pk) if pk else None
                 found.append({"selector": sel, "revoked": pk == "", "bits": bits})
                 if bits and bits < 2048:
-                    d["issues"].append(("dkim_weak_key", 0.3, 0.8, f"DKIM key {sel}._domainkey.{apex} is about {bits}-bit RSA: below the 2048-bit minimum",
+                    d["issues"].append(("dkim_weak_key", 0.2, 0.8, f"DKIM key {sel}._domainkey.{apex} is about {bits}-bit RSA; 2048-bit is recommended (RFC 8301)",
                                         ev("dns_dkim", f"{sel}._domainkey.{apex} TXT {r[:90]}...", at), "Rotate to a 2048-bit key"))
         d["dkim"] = {"selectors_checked": len(m.get("dkim") or {}), "found": found,
                      "status": "Found" if any(not f["revoked"] for f in found) else "Not found at common selectors",
@@ -191,7 +191,7 @@ def certificates(obs: dict, assets: list[dict], seeds: list[str]) -> dict:
     at = obs["observed_at"]
     now = _parse_dt(at) or datetime.now(timezone.utc)
     certs = [c for c in obs.get("ct", []) if c.get("not_after")]
-    out = {"checked": bool(certs), "hosts": [], "wildcards": [], "issuers": {},
+    out = {"checked": bool(certs), "hosts": [], "wildcards": [], "issuers": {}, "seeds": list(seeds),
            "not_checked": "TLS versions, cipher suites and key strength need a connection to the server; passive checks cannot see them."}
     if not certs:
         out["note"] = "Certificate validity dates were not collected in this scan."
@@ -238,18 +238,34 @@ def exposures(email: dict, certs: dict, obs: dict) -> list[dict]:
                         "exploitability": 0.6 if typ.startswith(("dmarc", "spf")) else 0.2,
                         "title": i["title"], "confidence": i["confidence"], "fix": i["fix"], "domain_level": True,
                         "evidence": [i["evidence"]]})
+    # Certificate dates from public logs are summarised per domain, never raised host by host:
+    # CDNs such as Cloudflare issue and renew short-lived edge certificates themselves, renewals can be
+    # logged under other names, and log data for large domains can be incomplete. So an expired or
+    # expiring certificate in the logs is a lead to verify, not a finding about one host.
+    def _apex(h):
+        return next((s for s in sorted(certs.get("seeds") or [], key=len, reverse=True) if h == s or h.endswith("." + s)),
+                    ".".join(h.split(".")[-2:]))
+    groups: dict[tuple, list] = {}
     for hrec in certs.get("hosts", []):
-        h, days = hrec["host"], hrec["days_left"]
-        e = ev("certificate_transparency", f"Certificate {hrec['certificate']} covers {h}; valid until {hrec['valid_until']}"
-               + (f" ({hrec['issuer']})" if hrec.get("issuer") else ""), at).to_dict()
-        if days < 0:
-            out.append({"key": f"cert_expired@{h}", "type": "cert_expired", "host": h, "severity": 0.4, "exploitability": 0.2,
-                        "title": f"Newest public certificate for {h} expired on {hrec['valid_until']} (needs verification: the host may no longer serve HTTPS)",
-                        "confidence": 0.6, "fix": "Renew the certificate, or remove the name if the service is retired", "evidence": [e]})
-        elif days <= EXPIRY_WARN_DAYS:
-            out.append({"key": f"cert_expiring@{h}", "type": "cert_expiring", "host": h, "severity": 0.3, "exploitability": 0.1,
-                        "title": f"Certificate for {h} expires in {days} days and no renewal is in the logs yet",
-                        "confidence": 0.7, "fix": "Renew before expiry (check auto-renewal)", "evidence": [e]})
+        days = hrec["days_left"]
+        kind = "cert_no_valid" if days < 0 else "cert_expiring" if days <= EXPIRY_WARN_DAYS else None
+        if kind:
+            groups.setdefault((kind, _apex(hrec["host"])), []).append(hrec)
+    for (kind, apex), recs in sorted(groups.items()):
+        recs.sort(key=lambda x: x["days_left"])
+        ev_ = [ev("certificate_transparency", f"Certificate {x['certificate']} covers {x['host']}; valid until {x['valid_until']}", at).to_dict()
+               for x in recs[:5]]
+        n = len(recs)
+        if kind == "cert_no_valid":
+            title = (f"{n} live host{'s' if n != 1 else ''} under {apex} {'have' if n != 1 else 'has'} no currently valid certificate in the public logs "
+                     f"(needs verification: a CDN edge certificate, incomplete log data or no HTTPS can explain this)")
+        else:
+            title = (f"{n} host{'s' if n != 1 else ''} under {apex}: the newest logged certificate expires within {EXPIRY_WARN_DAYS} days "
+                     f"(needs verification: renewals are often logged shortly before expiry)")
+        out.append({"key": f"{kind}@{apex}", "type": kind, "host": apex, "severity": 0.15, "exploitability": 0.1,
+                    "title": title, "confidence": 0.4, "domain_level": True, "evidence": ev_,
+                    "hosts": [x["host"] for x in recs],
+                    "fix": "Check a few of these hosts in a browser or with the bank's certificate inventory; renew or retire any that are really expired"})
     for w in certs.get("wildcards", []):
         base = w["name"][2:]
         e = ev("certificate_transparency", f"Certificate {w['id']} covers {w['name']}; valid until {w['valid_until']}", at).to_dict()

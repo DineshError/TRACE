@@ -75,13 +75,24 @@ def test_certificates_expired_expiring_renewed_and_wildcard():
     obs = {"observed_at": AT, "ct": ct, "dns": {}}
     c = hygiene.certificates(obs, [host("old." + SEED), host("soon." + SEED), host("ok." + SEED)], [SEED])
     ex = {x["key"]: x for x in hygiene.exposures({"domains": []}, c, obs)}
-    # old.* is covered by the valid wildcard, so it is not expired
-    assert "cert_expired@old." + SEED not in ex
+    # old.* is covered by the valid wildcard, so nothing is expired
+    assert "cert_no_valid@" + SEED not in ex
     c2 = hygiene.certificates({"observed_at": AT, "ct": ct[:4], "dns": {}}, [host("old." + SEED), host("soon." + SEED), host("ok." + SEED)], [SEED])
     ex2 = {x["key"]: x for x in hygiene.exposures({"domains": []}, c2, obs)}
-    assert "cert_expired@old." + SEED in ex2 and "needs verification" in ex2["cert_expired@old." + SEED]["title"]
-    assert "cert_expiring@soon." + SEED in ex2 and "cert_expired@ok." + SEED not in ex2
+    # one summary per domain, never one finding per host, and always "needs verification"
+    nv = ex2["cert_no_valid@" + SEED]
+    assert nv["hosts"] == ["old." + SEED] and "needs verification" in nv["title"] and nv["severity"] <= 0.2
+    assert ex2["cert_expiring@" + SEED]["hosts"] == ["soon." + SEED]
+    assert not any(k.startswith(("cert_expired@", "cert_expiring@old", "cert_expiring@ok")) for k in ex2)
     assert "cert_wildcard@" + SEED in ex and ex["cert_wildcard@" + SEED]["evidence"][0]["source"] == "certificate_transparency"
+
+
+def test_many_expired_hosts_become_one_finding():
+    ct = [{"id": f"c{i}", "sans": [f"h{i}." + SEED], "wildcards": [], "not_after": "2026-11-01T00:00:00"} for i in range(150)]
+    obs = {"observed_at": AT, "ct": ct, "dns": {}}
+    c = hygiene.certificates(obs, [{"host": f"h{i}." + SEED} for i in range(150)], [SEED])
+    ex = [x for x in hygiene.exposures({"domains": []}, c, obs) if x["type"].startswith("cert_")]
+    assert len(ex) == 1 and len(ex[0]["hosts"]) == 150 and len(ex[0]["evidence"]) == 5
 
 
 def test_mail_findings_map_to_rbi_secure_mail_and_anti_phishing():
@@ -115,4 +126,4 @@ def test_results_are_plain_json():
     import json
     obs = obs_with(txt=['v=spf1 ~all'], dmarc=['v=DMARC1; p=none'], caa=[])
     e = hygiene.email_security(obs, [SEED])
-    json.dumps({"e": e, "x": hygiene.exposures(e, {"hosts": [], "wildcards": []}, obs)})    
+    json.dumps({"e": e, "x": hygiene.exposures(e, {"hosts": [], "wildcards": []}, obs)})

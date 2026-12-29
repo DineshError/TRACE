@@ -12,7 +12,7 @@ from .util import apex_of, is_internal_ip
 
 # Bump when discovery or scoring rules change, so change detection never compares
 # results produced under different rules.
-ENGINE_VERSION = "2026.12.28-1"
+ENGINE_VERSION = "2026.12.29-1"
 
 
 def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = "lab", calibrated: bool = True) -> dict:
