@@ -181,6 +181,166 @@ def attack_graph(scored: list[dict], assets: list[dict], third: dict, scope, obs
     return G
 
 
+STATUS_ORDER = ("verified", "inferred", "unknown", "assumed")
+
+
+def _cond(text, status, evidence=""):
+    return {"text": text, "status": status, "evidence": evidence}
+
+
+def annotate_edges(G: nx.MultiDiGraph, cves: list[dict], exps: list[dict], third: dict, leads: list[dict], obs: dict) -> None:
+    """Give every edge the conditions it needs, the access it gives, and an ATT&CK technique.
+
+    Each condition carries a status: verified (seen in evidence), inferred (derived from evidence),
+    unknown (cannot be seen from outside) or assumed (a what-if scenario, e.g. a vendor breach).
+    TRACE models outside-in steps only; lateral movement and privilege escalation inside the network
+    cannot be observed passively and are out of scope.
+    """
+    cve_by = {c["key"]: c for c in cves}
+    exp_by = {e["key"]: e for e in exps}
+    lead_by = {l["id"]: l for l in leads}
+    tk_by = {t["host"]: t for t in third.get("takeovers", [])}
+    links = {(l["vendor"], l["host"], l["relation"]): l for l in third.get("links", [])}
+    for u, v, k, d in G.edges(keys=True, data=True):
+        kind, pre, gains, tech, action, post = d.get("kind"), [], "", "", "", ""
+        host = v if ":" not in v else u
+        if kind == "exploit" and k in cve_by:
+            c = cve_by[k]
+            pre.append(_cond(f"{v} is reachable from the internet", "verified", "Resolves in public DNS"))
+            for pc in c.get("preconditions", []):
+                st = {"met": "verified", "unknown": "unknown", "not_met": "not met"}.get(pc.get("status"), "unknown")
+                if not pc.get("required") and st == "unknown":
+                    continue   # optional and unobservable: shown on the CVE, not a condition of this step
+                pre.append(_cond(pc["text"], st, pc.get("evidence", "")))
+            sm = (c.get("summary") or "").lower()
+            gate = next((pc for pc in c.get("preconditions", []) if not pc.get("required") and pc.get("status") != "met"
+                         and "code execution" in pc.get("text", "").lower().replace("-", " ")), None)
+            if "code execution" in sm and gate is None:
+                gains = f"Run code on {v}"
+            elif "read" in sm or "traversal" in sm:
+                gains = f"Read files on {v}" + (f" (code execution only if: {gate['text'].split(' (')[0]})" if gate else "")
+            else:
+                gains = f"Exploit {c['cve']} on {v}"
+            tech = "T1190 · Exploit Public-Facing Application"
+            action = f"Send a crafted request exploiting {c['cve']} ({c.get('product_name', '')} {c.get('version', '')}) to {v}"
+            if gains.startswith("Run code"):
+                post = f"Runs commands on {v} with the web server's account privileges"
+            elif gains.startswith("Read files"):
+                post = (f"Reads files on {v} that the web server's account can read"
+                        + (f"; runs commands only if {gate['text'].split(' (')[0]}" if gate else ""))
+            else:
+                post = f"Gains the impact of {c['cve']} on {v}, with the application's privileges"
+            d["q_basis"] = f"{EXPLOIT_SCALE} x finding risk (exposure, EPSS, KEV, confidence)"
+        elif kind == "exploit" and k in exp_by:
+            e = exp_by[k]
+            for ev_ in e.get("evidence", [])[:3]:
+                pre.append(_cond(ev_.get("raw", ""), "verified", str(ev_.get("source", "")).replace("_", " ")))
+            t = e["type"]
+            if t == "subdomain_takeover":
+                tko = tk_by.get(v, {})
+                proven = tko.get("takeover_prone") or tko.get("unregistered_domain")
+                pre.append(_cond("The dangling name can be claimed by anyone", "verified" if proven else "unknown",
+                                 "Provider lets strangers claim names" if proven else "Needs verification: check who owns the target"))
+                gains, tech = f"Serve any content on {v}, a bank subdomain", "T1584.001 · Compromise Infrastructure: Domains"
+                action = f"Claim the unused name {tko.get('cname', 'the CNAME target')} at the provider, so {v} points to the attacker's site"
+                post = f"Controls everything served at {v}, a trusted name under the bank's domain (no access to bank servers)"
+            elif t == "graphql_introspection":
+                gains, tech = f"Map every query and field of the API on {v}", "T1190 · Exploit Public-Facing Application"
+                action = f"Send a GraphQL introspection query to {v}"
+                post = f"Knows the full API schema of {v}; no new privilege yet (enables targeted attacks)"
+            elif t == "debug_enabled":
+                gains, tech = f"Read stack traces and configuration from {v}", "T1190 · Exploit Public-Facing Application"
+                action = f"Open the exposed debug page on {v}"
+                post = f"Reads configuration and internal details of {v}; may run code if the debug console is unlocked"
+            else:
+                gains, tech = f"Use the exposed {t.replace('_', ' ')} on {v}", "T1190 · Exploit Public-Facing Application"
+                action = f"Use the exposed {t.replace('_', ' ')} on {v}"
+                post = f"Gains what the exposed {t.replace('_', ' ')} allows on {v}"
+            d["q_basis"] = f"{EXPLOIT_SCALE} x finding risk (exposure, severity, confidence)"
+        elif kind in ("leaked_credential", "leaked_secret"):
+            l = lead_by.get(k, {})
+            srcs = ", ".join(sorted({x.get("name", "") for x in l.get("sources", []) if isinstance(x, dict) and x.get("name")})) or "threat-intel sources"
+            pre.append(_cond(f"{'Account' if kind == 'leaked_credential' else 'Secret'} for {v} seen in {srcs}", "verified",
+                             "Corroborated by two independent sources"))
+            pre.append(_cond("It still works", "unknown", "TRACE never tries leaked credentials or keys"))
+            gains = f"Log in to {v} as that user" if kind == "leaked_credential" else f"Call {v} with the leaked key"
+            tech = "T1078 · Valid Accounts" if kind == "leaked_credential" else "T1552 · Unsecured Credentials"
+            action = (f"Sign in to {v} with the leaked username and password" if kind == "leaked_credential"
+                      else f"Call {v} using the leaked key")
+            post = (f"Logged in to {v} with that user's privileges" if kind == "leaked_credential"
+                    else f"Uses {v} with the permissions granted to the leaked key")
+            d["q_basis"] = "0.35 x lead confidence"
+        elif kind == "vendor_compromise":
+            name = v.split(":", 1)[1]
+            pre.append(_cond(f"{name} is compromised", "assumed", "What-if scenario used to measure blast radius; not observed"))
+            gains, tech = f"Control what {name} delivers to the bank", "T1195.002 · Compromise Software Supply Chain"
+            action = f"Breach {name} (its build, account or CDN): a scenario, not an observed event"
+            post = f"Controls the scripts or content {name} serves to the bank's sites"
+            d["q_basis"] = f"yearly vendor-compromise prior {VENDOR_PRIOR} x (0.5 + vendor criticality)"
+        elif kind == "loads_script_from":
+            name = u.split(":", 1)[1]
+            l = links.get((name, v, "loads_script_from"), {})
+            pre.append(_cond(f"{v} loads a script from {name}", "verified", (l.get("evidence") or [{}])[0].get("raw", "") if isinstance(l.get("evidence"), list) else ""))
+            pre.append(_cond("No SRI integrity hash, so a changed script still runs" if not l.get("sri") else
+                             "SRI hash present: a changed script would be blocked", "verified"))
+            gains, tech = f"Run attacker JavaScript in users' browsers on {v} (can read what they type)", "T1195.002 · Compromise Software Supply Chain"
+            action = f"Change the script {name} serves to {v}"
+            post = f"Runs JavaScript inside {v} in each visitor's browser, with that user's session (reads form input, e.g. logins)"
+            d["q_basis"] = "0.9 without SRI, 0.1 with SRI"
+        elif kind == "cname_to":
+            name = u.split(":", 1)[1]
+            pre.append(_cond(f"{v} is served through {name}'s edge (CNAME)", "verified"))
+            gains, tech = f"Serve altered pages on {v}", "T1195.002 · Compromise Software Supply Chain"
+            action = f"Alter responses at {name}'s edge for {v}"
+            post = f"Controls the pages visitors receive from {v} (no access to the bank's servers)"
+            d["q_basis"] = "0.3 (edge provider can alter content)"
+        elif kind == "shares_cookie_scope":
+            tko = tk_by.get(u, {})
+            proven = tko.get("takeover_prone") or tko.get("unregistered_domain")
+            parent = ".".join(v.split(".")[1:])
+            pre.append(_cond(f"{u} has been taken over (previous step)", "verified" if proven else "unknown"))
+            sc = ((obs.get("http", {}).get(v) or {}).get("headers") or {}).get("set-cookie", "")
+            pre.append(_cond(f"{v} sets session cookies for the whole parent domain {parent}",
+                             "verified" if f"domain=.{parent}" in sc.lower() or f"domain={parent}" in sc.lower() else "unknown",
+                             sc[:120] if sc else "Cookie scope is not visible without logging in"))
+            gains, tech = f"Plant or read cookies used by {v} (session fixation)", "T1539 · Steal Web Session Cookie"
+            action = f"From {u}, set or read cookies scoped to {parent} when users visit"
+            post = f"Hijacks or fixes users' sessions on {v}: acts as a logged-in customer"
+            d["q_basis"] = "0.4 (cookie-scope abuse after takeover)"
+        elif kind == "depends_on":
+            jewel = G.nodes[v].get("name", v)
+            st = "verified" if d.get("status") == "observed" else "inferred"
+            pre.append(_cond(d.get("title", ""), st, "Analyst tag in the scope file" if st == "verified" else "Inferred from page content or a production twin"))
+            gains, tech = f"Reach the {jewel}", ""
+            action = (f"Use {u}'s application, which reads from the {jewel}" if st == "verified" else
+                      f"Use {u}'s likely link to the {jewel} ({d.get('title', '')})")
+            post = (f"Reaches the {jewel} through {u}, limited to what {u} lets the attacker's current access see" if st == "verified" else
+                    f"May reach the {jewel} through {u} (inferred; confirm with the asset owner)")
+            d["q_basis"] = 'tagged dependency' if st == 'verified' else 'inferred dependency'
+        # Where the attacker stands before this step. Inside a path, this is the previous step's postcondition.
+        if u == "internet":
+            position = "Unauthenticated attacker on the internet, no prior access"
+        elif u.startswith("vendor:"):
+            position = f"Controls {u.split(':', 1)[1]}'s delivery (after the vendor breach)"
+        else:
+            position = f"Holds the access gained on {u} in the previous step"
+        d["pre"], d["gains"], d["technique"] = pre, gains, tech
+        d["position"], d["action"], d["post"] = position, action or gains, post or gains
+
+
+def path_conditions(G: nx.MultiDiGraph, p: dict) -> dict:
+    n = {s: 0 for s in STATUS_ORDER}
+    for u, v, k in p["edges"]:
+        for c in G.edges[u, v, k].get("pre", []):
+            if c["status"] in n:
+                n[c["status"]] += 1
+    label = ("Every condition verified from evidence" if not (n["unknown"] or n["assumed"] or n["inferred"]) else
+             "Includes a what-if scenario" if n["assumed"] else
+             f"{n['unknown']} condition{'s' if n['unknown'] != 1 else ''} not visible from outside" if n["unknown"] else
+             "Includes inferred links")
+    return {**n, "label": label}
+
+
 def paths(G: nx.MultiDiGraph, removed: set = frozenset(), limit: int = 40) -> list[dict]:
     out = []
     for jid in [n for n, d in G.nodes(data=True) if d.get("kind") == "jewel"]:
