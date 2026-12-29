@@ -75,6 +75,8 @@ def _scan(scan_id: str) -> dict:
     return res
 
 
+_AGENT_LOCK = __import__('threading').Lock()   # one investigation at a time
+
 # ------------------------------------------------------------------ routes
 @app.get("/api/health")
 def health():
@@ -139,6 +141,29 @@ def new_scan(req: ScanRequest, request: Request):
 @app.get("/api/scans/{scan_id}")
 def scan(scan_id: str):
     return _scan(scan_id)
+
+
+@app.get("/api/scans/{scan_id}/investigation")
+def investigation(scan_id: str):
+    sid = _scan(scan_id)["scan_id"] if scan_id == "latest" else scan_id
+    return store.get_investigation(sid) or {"scan_id": sid, "cases": [], "summary": None}
+
+
+@app.post("/api/scans/{scan_id}/investigate")
+def investigate(scan_id: str, request: Request):
+    """Run the Investigation Agent on this scan's uncertain findings (needs the demo key). On a real bank's
+    scan it uses DNS only; web checks run only on the own lab, and never an exploit request."""
+    _need_key(request)
+    from . import agent
+    res = _scan(scan_id)
+    try:
+        tools, _ = agent.tools_for(res)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    with _AGENT_LOCK:
+        out = agent.investigate(res, tools)
+    store.save_investigation(out)
+    return out
 
 
 @app.post("/api/demo/reset")

@@ -25,6 +25,7 @@ def _conn():
     c.execute("""CREATE TABLE IF NOT EXISTS monitors (label TEXT PRIMARY KEY, every_min REAL, state TEXT,
                  next_at REAL, seen_at REAL)""")
     c.execute("CREATE TABLE IF NOT EXISTS monitor_stop_requests (label TEXT PRIMARY KEY, at REAL)")
+    c.execute("CREATE TABLE IF NOT EXISTS investigations (scan_id TEXT PRIMARY KEY, created_at TEXT, result TEXT)")
     return c
 
 
@@ -153,3 +154,15 @@ def add_feedback(scan_id: str, target: str, label: str, note: str = "") -> dict:
 def list_feedback() -> list[dict]:
     with _conn() as c:
         return [dict(r) for r in c.execute("SELECT * FROM feedback ORDER BY id DESC").fetchall()]
+
+
+def save_investigation(out: dict) -> None:
+    """The agent's verdicts, kept next to the scan (the scan itself is never changed)."""
+    with _conn() as c:
+        c.execute("INSERT OR REPLACE INTO investigations VALUES (?,?,?)", (out["scan_id"], out["ran_at"], json.dumps(out)))
+
+
+def get_investigation(scan_id: str) -> dict | None:
+    with _conn() as c:
+        row = c.execute("SELECT result FROM investigations WHERE scan_id=?", (scan_id,)).fetchone()
+    return json.loads(row["result"]) if row else None

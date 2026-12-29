@@ -110,6 +110,7 @@ h1,h2,h3,h4{margin:0;font-weight:600;text-wrap:balance} button,select{font:inher
     <button role="tab" data-view="vendors" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span class="lbl">Third parties</span><span class="cnt" id="n-vendors"></span></button>
     <button role="tab" data-view="intel" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl">Threat intel</span><span class="cnt" id="n-intel"></span></button>
     <button role="tab" data-view="graph" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7 7.5 10.5 16M17 7.5 13.5 16M7.5 6h9"/></svg><span class="lbl">Attack paths</span></button>
+    <button role="tab" data-view="agent" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2M8.5 11l1.8 1.8L14 9"/></svg><span class="lbl">Investigation agent</span><span class="cnt" id="n-agent"></span></button>
     <button role="tab" data-view="remediation" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="lbl">Remediation</span></button>
     <button role="tab" data-view="compliance" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span class="lbl">Compliance</span><span class="cnt" id="n-comp"></span></button>
     <button role="tab" data-view="xai" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/></svg><span class="lbl">Explainable AI</span></button>
@@ -371,6 +372,32 @@ details.notours summary{cursor:pointer;color:var(--muted);font-size:13px;padding
 <div class="card" style="margin-top:16px"><h3>Conditions behind each step</h3>
   <p class="note" style="margin:0 0 10px">Each step shows the attacker's <b>precondition</b> (where they stand and what must be true), the <b>action</b> (technique or exploit) and the <b>postcondition</b> (the access they now hold). Condition status: <b>verified</b> from evidence, <b>inferred</b> from evidence, <b>unknown</b> (not visible from outside) or <b>assumed</b> (a what-if, such as a vendor breach). Scope: TRACE models outside-in paths to the crown jewels. Lateral movement and privilege escalation inside the network cannot be observed passively, so they are not modelled.</p>
   <div id="pathcond"><p class="note">Select an attack path to see its conditions.</p></div></div>
+</section>
+
+<section id="agent" class="view" hidden>
+<style>
+.agsum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}@media(max-width:1000px){.agsum{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.agsum .n{font-family:var(--mono);font-size:26px;font-weight:700}.agsum .k{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.agloop{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 14px;color:var(--muted);font-size:13px}
+.agloop b{font-family:var(--mono);color:var(--cyan);border:1px solid rgba(46,230,166,.35);border-radius:999px;padding:3px 11px;font-weight:600}
+.agcase{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;padding:13px 16px;margin-bottom:10px}
+.agcase summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
+.agcase summary::-webkit-details-marker{display:none}
+.agcase .ttl{font-weight:600}.agcase .k{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.agcase .sum{color:var(--muted);font-size:13px;margin-top:6px}
+.agsteps{list-style:none;margin:12px 0 0;padding:0;border-left:2px solid var(--line2)}
+.agsteps li{position:relative;padding:4px 0 10px 18px;font-size:13px}
+.agsteps li:before{content:attr(data-n);position:absolute;left:-11px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--panel);border:1px solid var(--cyan);color:var(--cyan);font:600 11px/18px var(--mono);text-align:center}
+.agsteps li.gr:before{border-color:var(--amber);color:var(--amber)}
+.agsteps .pl{color:var(--dim)}.agsteps .rs{margin-top:2px}.agsteps code{font-family:var(--mono);font-size:12px;color:var(--cyan);background:rgba(46,230,166,.07);padding:1px 6px;border-radius:5px}
+.agnext{margin-top:8px;font-size:13px}.agnext b{color:var(--ink)}
+</style>
+<div class="vh"><p>The agent takes every finding the scan left uncertain and works it like an analyst: it plans the cheapest check that could settle it, runs it through TRACE's guardrails, records what came back with a command anyone can rerun, and decides. No language model, no exploit requests, and the scan's own results are never changed. On a real bank it uses DNS only.</p>
+  <div><button class="btn" id="agrun">Run the agent on this scan</button></div></div>
+<div class="agloop"><b>Plan</b>→<b>Act</b><span>inside the guardrails</span>→<b>Observe</b>→<b>Decide</b><span>or stop and say what a human must check</span></div>
+<div class="agsum" id="agsum"></div>
+<div id="aglist"></div>
+<p class="note" id="agmeta"></p>
 </section>
 
 <section id="remediation" class="view" hidden>
@@ -1035,8 +1062,30 @@ function renderXai(){var b=BM,m=R.attribution_model||{};
   $('#xhosts').innerHTML=S.length?S.map(function(a){return '<div class="xh"><span class="host">'+esc(a.host)+'</span><span>'+chip(pct(a.confidence)+' ours','c-cyan')+' <button class="btn ghost" data-xh="'+esc(a.host)+'">Explain</button></span></div>'}).join(''):'<p class="note">No shadow assets in this scan.</p>';
   $$('#xhosts [data-xh]').forEach(function(b){b.addEventListener('click',function(){assetDrawer(b.getAttribute('data-xh'))})})}
 
+/* ---------- investigation agent ---------- */
+var AG=null,AGFOR=null;
+var AGV={'Confirmed':'c-red','Raised':'c-red','Fixed since scan':'c-cyan','Changed since scan':'c-cyan','Downgraded':'c-grey','Needs a human':'c-amber','Could not check':'c-grey'};
+function agLoad(){if(!R)return;var sid=R.scan_id;if(!API){AG=null;AGFOR=sid;agPaint();return}
+  getJSON('api/scans/'+encodeURIComponent(sid)+'/investigation').then(function(d){if(R&&R.scan_id===sid){AG=d&&d.summary?d:null;AGFOR=sid;agPaint()}}).catch(function(){AG=null;AGFOR=sid;agPaint()})}
+function renderAgent(){if(!R)return;if(AGFOR!==R.scan_id){AG=null;agPaint();agLoad()}else agPaint();
+  var b=$('#agrun');b.disabled=!API||(MON&&MON.key_ok===false);b.title=b.disabled?(API?'Unlock controls to run the agent':'Needs the live server'):''}
+function agPaint(){var S=AG&&AG.summary;$('#n-agent').textContent=S?S.cases:'';
+  if(!S){$('#agsum').innerHTML='';$('#aglist').innerHTML='<div class="card empty">The agent has not investigated this scan yet. '+(API?'Press <b>Run the agent on this scan</b>.':'Open the live server to run it.')+'</div>';$('#agmeta').textContent='';return}
+  var K=[['Investigated',S.cases],['Confirmed',S.confirmed+S.raised],['Fixed since scan',S.fixed],['Downgraded',S.downgraded],['Need a human',S.needs_human],['Guardrail stops',S.guardrail_stops]];
+  $('#agsum').innerHTML=K.map(function(k){return '<div class="card"><div class="k">'+esc(k[0])+'</div><div class="n">'+esc(k[1])+'</div></div>'}).join('');
+  var order={'Confirmed':0,'Raised':1,'Needs a human':2,'Changed since scan':3,'Fixed since scan':4,'Downgraded':5,'Could not check':6};
+  var C=AG.cases.slice().sort(function(a,b){var oa=a.verdict in order?order[a.verdict]:9,ob=b.verdict in order?order[b.verdict]:9;return oa-ob});
+  $('#aglist').innerHTML=C.map(function(c,i){return '<details class="agcase"'+(i<2?' open':'')+'><summary><span><span class="k">'+esc(c.kind)+'</span><br><span class="ttl host">'+esc(c.target)+'</span></span><span>'+chip(c.before,'c-grey')+' → '+chip(c.verdict,AGV[c.verdict]||'c-grey')+'</span></summary>'+
+    '<div class="sum">'+esc(c.summary)+'</div>'+
+    (c.steps.length?'<ol class="agsteps">'+c.steps.map(function(s){return '<li data-n="'+s.n+'" class="'+(s.guardrail?'gr':'')+'"><div class="pl">'+esc(s.plan)+'</div><div class="rs">'+(s.guardrail?chip('Guardrail','c-amber')+' ':'')+esc(s.result)+'</div>'+(s.command?'<div style="margin-top:3px">Check it yourself: <code>'+esc(s.command)+'</code></div>':'')+'</li>'}).join('')+'</ol>':'<p class="note" style="margin:8px 0 0">No check could change this answer, so the agent did not run one.</p>')+
+    (c.next?'<div class="agnext"><b>Next:</b> '+esc(c.next)+'</div>':'')+'<p class="note" style="margin:6px 0 0">Stopped: '+esc(c.stopped)+'</p></details>'}).join('');
+  $('#agmeta').textContent='Ran '+fmtLocal(AG.ran_at)+' on '+AG.tools+' · '+S.steps+' steps · '+S.dns_queries+' DNS lookups · '+S.web_requests+' web requests · '+S.exploit_requests+' exploit requests · '+S.seconds+' s. '+AG.method}
+document.addEventListener('click',function(e){if(e.target&&e.target.id==='agrun'){var b=e.target,sid=R.scan_id;b.disabled=true;b.textContent='Investigating…';
+  postJSON('api/scans/'+encodeURIComponent(sid)+'/investigate',{}).then(function(d){AG=d;AGFOR=sid;agPaint();toast('Agent finished: '+d.summary.cases+' findings investigated')})
+  .catch(function(err){toast('Agent could not run: '+err.message)}).then(function(){b.disabled=false;b.textContent='Run the agent on this scan'})}});
+
 /* ---------- navigation, live status, scan runner ---------- */
-var VIEWS={overview:'Overview',assets:'Assets',apis:'API inventory',findings:'Vulnerabilities',vendors:'Third parties',intel:'Threat intelligence',graph:'Attack-path graph',remediation:'Remediation lab',compliance:'Compliance',xai:'Explainable AI',benchmark:'Benchmark'};
+var VIEWS={overview:'Overview',assets:'Assets',apis:'API inventory',findings:'Vulnerabilities',vendors:'Third parties',intel:'Threat intelligence',graph:'Attack-path graph',agent:'Investigation agent',remediation:'Remediation lab',compliance:'Compliance',xai:'Explainable AI',benchmark:'Benchmark'};
 function show(name){if(!VIEWS[name])name='overview';$$('.view').forEach(function(v){v.hidden=v.id!==name});
   $$('.nav button').forEach(function(b){b.setAttribute('aria-selected',b.getAttribute('data-view')===name)});$('#vtitle').textContent=VIEWS[name];closeDrawer();
   try{if(location.hash!=='#'+name)history.replaceState(null,'','#'+name)}catch(e){}}
@@ -1051,7 +1100,7 @@ function renderAll(){hl=null;applied={};if(CHATORG!==R.organisation){CHATORG=R.o
   $('#n-assets').textContent=R.assets.length;$('#n-apis').textContent=R.apis.length;$('#n-cves').textContent=R.summary.cve_flagged;$('#n-vendors').textContent=R.third_parties.length;$('#n-intel').textContent=(R.summary.intel_leads!=null?R.summary.intel_leads:'');
   $('#foot').textContent=(R.mode==='lab'?'Acme Lab is a fictional organisation on the reserved .example domain; scans replay recorded observations through the real engines. ':'')+'Modelled probabilities rank risk; they are not forecasts.';
   $('#nextscan').disabled=!API||SCANS.some(function(s){return s.id==='lab_scan_2'});$('#resetdemo').disabled=!API;setLive();
-  renderOverview();renderAssets();renderRejected();renderApis();renderFindings();renderVendors();renderIntel();renderGraph();renderRem();renderBench();renderXai();renderCompliance()}
+  renderOverview();renderAssets();renderRejected();renderApis();renderFindings();renderVendors();renderIntel();renderGraph();renderRem();renderBench();renderXai();renderCompliance();renderAgent()}
 function boot(sel){return loadScans().then(function(s){SCANS=s;
     $('#scansel').innerHTML=s.map(function(x){return '<option value="'+esc(x.id)+'">'+esc((x.label||x.id)+(x.created_at?' · '+fmtLocal(x.created_at,true):''))+'</option>'}).join('');setTimeout(renderScanPicker,0);
     var id=sel||(s.length?s[s.length-1].id:'latest');$('#scansel').value=id;return Promise.all([loadScan(id),loadBench()])})

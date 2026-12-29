@@ -54,6 +54,8 @@ def main():
     k = sub.add_parser("scans", help="list saved scans, or clean up old ones")
     k.add_argument("--keep-latest", action="store_true", help="delete older live scans of each target (lab replays are kept)")
     k.add_argument("--delete", nargs="+", metavar="SCAN_ID", help="delete these scans, e.g. live_1 live_2")
+    g = sub.add_parser("investigate", help="run the Investigation Agent on a saved scan's uncertain findings")
+    g.add_argument("scan_id", nargs="?", default="latest")
     sub.add_parser("notify-test", help="send a test alert to the configured Slack / Teams / email / webhook channels")
     v = sub.add_parser("serve")
     v.add_argument("--port", type=int, default=8000)
@@ -61,6 +63,25 @@ def main():
     a = ap.parse_args()
     if a.cmd == "monitor":
         return monitor(a)
+    if a.cmd == "investigate":
+        from . import agent
+        res = store.get_scan(a.scan_id)
+        if not res:
+            print(f"No scan {a.scan_id}")
+            return 1
+        tools, _ = agent.tools_for(res)
+        out = agent.investigate(res, tools)
+        store.save_investigation(out)
+        for c in out["cases"]:
+            print(f"[{c['verdict']}] {c['kind']}: {c['target']}\n    {c['summary']}")
+            for st in c["steps"]:
+                print(f"      {st['n']}. {st['action']} -> {st['result']}" + (f"   ({st['command']})" if st.get("command") else ""))
+        sm = out["summary"]
+        print(f"\n{sm['cases']} findings investigated in {sm['seconds']} s: {sm['confirmed']} confirmed, {sm['fixed']} fixed, "
+              f"{sm['raised']} raised, {sm['downgraded']} downgraded, {sm['needs_human']} need a human. "
+              f"{sm['dns_queries']} DNS lookups, {sm['web_requests']} web requests, 0 exploit requests "
+              f"({out['tools']}).")
+        return 0
     if a.cmd == "notify-test":
         ch = notify.channels()
         if not ch:
