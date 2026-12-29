@@ -12,7 +12,7 @@ from .util import apex_of, is_internal_ip
 
 # Bump when discovery or scoring rules change, so change detection never compares
 # results produced under different rules.
-ENGINE_VERSION = "2026.12.29-1"
+ENGINE_VERSION = "2026.12.29-2"
 
 
 def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = "lab", calibrated: bool = True) -> dict:
@@ -166,7 +166,9 @@ def run(source, scope, prev: dict | None = None, scan_id: str = "", mode: str = 
         cves = cve.reason(techs, obs)
         naive = cve.naive_matches(techs)
     lap("cve")
-    third = thirdparty.discover(obs, [a["host"] for a in assets], scope.seed_domains)
+    carried_scripts = [l for l in ((prev or {}).get("vendor_links") or []) if l.get("relation") == "loads_script_from"] \
+        if quick and prev else None
+    third = thirdparty.discover(obs, [a["host"] for a in assets], scope.seed_domains, carried_scripts)
     lap("third_parties")
     exps = risk.exposures(assets, apis, third, obs, techs)
     if quick and prev:

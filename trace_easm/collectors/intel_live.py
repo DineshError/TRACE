@@ -93,8 +93,16 @@ def gather(scope, assets: list[dict], resolver, pause: float | None = None, now:
     now = now or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     seeds = scope.seed_domains
     if getattr(scope, "local_lab", None):
-        # A local lab uses reserved names that exist nowhere else: nothing to look up outside.
-        return [], [{"source": "External threat-intel sources", "status": "skipped: local lab (reserved domain)"}]
+        # A local lab uses reserved names that exist nowhere else: nothing to look up outside. Its
+        # synthetic feed (lab/local/intel_feed.json) is imported the way an approved provider export is.
+        cov = [{"source": "External threat-intel sources", "status": "skipped: local lab (reserved domain)"}]
+        f = Path(__file__).resolve().parents[2] / "lab" / "local" / "intel_feed.json"
+        try:
+            ms = json.loads(f.read_text())["mentions"]
+            cov.append({"source": "Own-lab feed (synthetic)", "status": f"imported {len(ms)} mentions"})
+            return ms, cov
+        except Exception:  # noqa: BLE001
+            return [], cov
 
     # 1. typosquat sweep (DNS only)
     try:

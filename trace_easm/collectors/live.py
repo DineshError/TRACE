@@ -149,6 +149,8 @@ class LiveSource:
         if self.quick:   # threat intel is carried over from the last full scan by the pipeline
             return [], [{"source": "Threat-intel sources", "status": "not queried: quick re-check"}]
         if all(d.endswith(Scope.RESERVED_TLDS) for d in scope.seed_domains):
+            if scope.local_lab:   # the own lab's synthetic feed is a local file: nothing leaves this machine
+                return gather(scope, assets, None, now=getattr(self, "observed_at", None))
             return [], [{"source": "Threat-intel sources", "status": "not queried: lab-only (reserved) domain never leaves this machine"}]
         fut = getattr(self, "_intel_future", None)
         if fut is not None:   # already running since the start of collection

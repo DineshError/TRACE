@@ -1,0 +1,20 @@
+{"note": "Synthetic threat-intel mentions for the team's own lab (fictional names under the reserved .internal domain). Imported like an approved provider export; nothing here is real data.",
+ "mentions": [
+  {"id": "l01", "kind": "credential", "source": "Breach corpus (synthetic lab export)", "reliability": "B", "first_seen": "2026-12-28T08:00:00Z",
+   "url": "lab://breach-corpus/lab-2026", "text": "Combo list contains an entry for a TRACE Lab Bank staff address with a plaintext password (redacted at ingest).",
+   "indicators": {"emails": ["r.nair@trace-lab.internal"]}, "service_hint": "portal.trace-lab.internal", "password_exposed": true},
+  {"id": "l02", "kind": "credential", "source": "Leak-site monitor (synthetic lab feed)", "reliability": "C", "first_seen": "2026-12-28T19:30:00Z",
+   "url": "lab://leak-monitor/post/1001", "text": "Forum post advertises TRACE Lab Bank NetBanking logins; the free sample includes the same address.",
+   "indicators": {"emails": ["r.nair@trace-lab.internal"]}, "service_hint": "portal.trace-lab.internal", "password_exposed": true},
+  {"id": "l03", "kind": "code_leak", "source": "Public code search (synthetic lab feed)", "reliability": "B", "first_seen": "2026-12-29T06:45:00Z",
+   "url": "lab://code/a-dev/netbanking-uat/config.yml", "text": "Public repository config file points at the UAT portal and contains an API token.",
+   "indicators": {"hosts": ["uat.trace-lab.internal"]}, "secret": {"kind": "API token", "masked": "tlb_live_\u2022\u2022\u2022\u20227C1D"}},
+  {"id": "l04", "kind": "code_leak", "source": "Paste-site monitor (synthetic lab feed)", "reliability": "C", "first_seen": "2026-12-29T09:10:00Z",
+   "url": "lab://paste/77120", "text": "Paste repeats the UAT portal API token from the public repository.",
+   "indicators": {"hosts": ["uat.trace-lab.internal"]}, "secret": {"kind": "API token", "masked": "tlb_live_\u2022\u2022\u2022\u20227C1D"}},
+  {"id": "l05", "kind": "mention", "source": "Paste-site monitor (synthetic lab feed)", "reliability": "D", "first_seen": "2026-12-29T10:00:00Z",
+   "url": "lab://paste/77131", "text": "Seller claims access to TRACE Lab Bank customer accounts; no sample given.", "indicators": {}},
+  {"id": "l06", "kind": "credential", "source": "Leak-site monitor (synthetic lab feed)", "reliability": "C", "first_seen": "2026-12-29T11:00:00Z",
+   "url": "lab://leak-monitor/post/1002", "text": "Mail credentials for a different company with a similar name.",
+   "indicators": {"emails": ["ops@tracelabs-media.example"]}, "password_exposed": true}
+ ]}

@@ -25,6 +25,10 @@ def lab_servers(req, log):
     if port in PAGES:
         name, server, page = PAGES[port]
         assert host == f"{name}.trace-lab.internal"
+        files = {(18082, "/app.js"): "lab/local/portal-app.js", (18082, "/openapi.json"): "lab/local/portal-openapi.json",
+                 (18084, "/graphql"): "lab/local/uat-graphql.json"}     # as mounted by scripts/local_lab.sh
+        if (port, path) in files:
+            return httpx.Response(200, headers={"server": server}, text=open(files[(port, path)]).read())
         return httpx.Response(200 if path == "/" else 404, headers={"server": server},
                               text=open(page).read() if path == "/" else "not found")
     if port == 18083:
@@ -219,3 +223,33 @@ def test_reserved_domain_scan_sends_no_certificate_or_keyword_queries(monkeypatc
     src.ct_backoff = 0
     run(src, Scope.quick("demo-bank.internal"), scan_id="r", mode="live")
     assert sent == []
+
+
+def test_own_lab_shows_apis_third_parties_and_threat_intel(lab):
+    src, log, outside = lab
+    r = run(src, Scope.load("scopes/local-lab.yaml"), scan_id="lab", mode="live")
+    apis = {a["endpoint"].split("://")[1]: a for a in r["apis"]}
+    # documented in openapi.json, with the spec-wide bearer auth
+    for p in ("/api/v1/accounts", "/api/v1/transfers"):
+        a = apis["portal.trace-lab.internal" + p]
+        assert a["documented"] and not a["shadow"] and a["auth"] == "Bearer token"
+    # called by the portal's own app.js but missing from the spec: shadow APIs
+    for p in ("/api/v1/beneficiaries/export", "/api/v0/statement"):
+        a = apis["portal.trace-lab.internal" + p]
+        assert a["shadow"] and a["sources"] == ["javascript_bundle"]
+    g = apis["uat.trace-lab.internal/graphql"]
+    assert g["shadow"] and g["risk"] == "High" and g["auth"].startswith("None")
+    assert any(e["type"] == "graphql_introspection" and e["host"].startswith("uat.") for e in r["exposures"])
+    v = {x["name"]: x for x in r["third_parties"]}
+    assert v["jsDelivr"]["unpinned_scripts"] and v["Google Tag Manager"]["unpinned_scripts"]
+    assert not v["ChatBubble"]["unpinned_scripts"]                 # this one carries an integrity hash
+    ti = r["threat_intel"]
+    st = {l["status"] for l in ti["leads"]}
+    assert "Corroborated" in st and "Not ours" in st and "Needs review" in st
+    assert any("Own-lab feed (synthetic)" == c["source"] for c in ti["coverage"])
+    kinds = {e["kind"] for e in r["attack_graph"]["edges"]}
+    assert {"leaked_credential", "leaked_secret", "loads_script_from", "vendor_compromise"} <= kinds
+    # still only the lab containers; the outside vendor scripts are read from the HTML, never fetched
+    assert {u.split("/")[2] for u, _ in log} <= {"127.0.0.1:18081", "127.0.0.1:18082", "127.0.0.1:18083", "127.0.0.1:18084"}
+    assert not any("jsdelivr" in u or "googletagmanager" in u or "chatbubble" in u for u, _ in log)
+    assert outside == []

@@ -1,0 +1,1 @@
+{"data":{"__schema":{"queryType":{"name":"Query"},"types":[{"name":"Query","fields":[{"name":"customer"},{"name":"accounts"},{"name":"transactions"}]},{"name":"Customer","fields":[{"name":"id"},{"name":"name"},{"name":"pan"},{"name":"mobile"}]}]}}}

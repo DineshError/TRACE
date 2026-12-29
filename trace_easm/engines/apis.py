@@ -12,6 +12,8 @@ from ..util import host_of
 
 URL_RE = re.compile(r"https?://[a-z0-9.-]+(?:/[A-Za-z0-9_\-./]*)?(?:\?[^\"'\s)]*)?", re.I)
 API_HINT = re.compile(r"/v\d+/|/api/|graphql|/soap/|wsdl|\.json$", re.I)
+# same-host paths written as string literals in a script, e.g. fetch("/api/v1/accounts")
+REL_RE = re.compile(r"""["'`](/(?:api|graphql|v\d+)[A-Za-z0-9_\-./]*)["'`?]""", re.I)
 
 
 def _kind(url: str) -> str:
@@ -36,8 +38,8 @@ def inventory(obs: dict, owned: set[str], env: dict[str, str]) -> list[dict]:
         h = host_of(url)
         if h not in owned:
             return
-        key = _norm(url)
-        a = apis.setdefault(key, {"endpoint": key, "host": h, "type": _kind(url), "version": None, "auth": None,
+        key = _norm(url).split("://", 1)[1]      # the same endpoint over http and https is one API
+        a = apis.setdefault(key, {"endpoint": _norm(url), "host": h, "type": _kind(url), "version": None, "auth": None,
                                   "documented": False, "sources": [], "evidence": []})
         a["documented"] = a["documented"] or documented
         if auth and not a["auth"]:
@@ -54,6 +56,9 @@ def inventory(obs: dict, owned: set[str], env: dict[str, str]) -> list[dict]:
             if API_HINT.search(m) or host_of(m).split(".")[0].endswith("api"):
                 auth = "API key in query string" if "api_key=" in m else None
                 add(m, "javascript_bundle", f"{url} references {m}", auth=auth)
+        origin = "/".join(url.split("/")[:3])
+        for p in REL_RE.findall(body):
+            add(origin + p.rstrip("/"), "javascript_bundle", f'{url} calls "{p}" on its own host')
     for u in obs.get("archive", []):
         if API_HINT.search(u) or host_of(u).split(".")[0].endswith("api"):
             add(u, "archived_url", u)
@@ -66,10 +71,26 @@ def inventory(obs: dict, owned: set[str], env: dict[str, str]) -> list[dict]:
                 except ValueError:
                     continue
                 ver = spec.get("info", {}).get("version")
+                schemes = (spec.get("components") or {}).get("securitySchemes") or spec.get("securityDefinitions") or {}
+
+                def label(reqs):
+                    names = [n for r in reqs or [] if isinstance(r, dict) for n in r]
+                    kinds = []
+                    for n in names:
+                        sc = schemes.get(n) or {}
+                        t = sc.get("type", "")
+                        kinds.append("OAuth 2.0" if t in ("oauth2", "openIdConnect") else
+                                     "Bearer token" if sc.get("scheme") == "bearer" else
+                                     "Basic" if sc.get("scheme") == "basic" or t == "basic" else
+                                     "API key" if t == "apiKey" else "Declared in spec")
+                    return ", ".join(sorted(set(kinds))) if kinds else None
+                top = label(spec.get("security"))
                 for p, ops in spec.get("paths", {}).items():
-                    sec = any(op.get("security") for op in ops.values() if isinstance(op, dict))
+                    op_reqs = [op["security"] for op in ops.values() if isinstance(op, dict) and "security" in op]
+                    # an operation's own security list overrides the spec-wide one (an empty list = no auth)
+                    auth = (label(op_reqs[0]) if op_reqs and op_reqs[0] else None) if op_reqs else top
                     add(f"https://{host}{p}", "openapi_spec", f"{path} declares {p}", documented=True,
-                        auth="OAuth 2.0" if sec else "None declared in spec", version=ver)
+                        auth=auth or "None declared in spec", version=ver)
             elif "wsdl" in path.lower() and "<definitions" in body:
                 ver = (re.search(r'version="([^"]+)"', body) or [None, None])[1]
                 auth = "Basic" if "http:basic" in body else None

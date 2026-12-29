@@ -69,16 +69,21 @@ case "${1:-up}" in
     docker run -d --name trace-lab-www -p 127.0.0.1:18081:80 \
       -v "$PAGES/www.html:/usr/local/apache2/htdocs/index.html:ro" httpd:2.4.49 >/dev/null
     # portal: NetBanking login on nginx 1.18.0
+    # its page loads its own app.js (API calls, one undocumented) plus outside scripts; it publishes openapi.json
     docker run -d --name trace-lab-portal -p 127.0.0.1:18082:80 \
-      -v "$PAGES/portal.html:/usr/share/nginx/html/index.html:ro" nginx:1.18.0 >/dev/null
+      -v "$PAGES/portal.html:/usr/share/nginx/html/index.html:ro" \
+      -v "$PAGES/portal-app.js:/usr/share/nginx/html/app.js:ro" \
+      -v "$PAGES/portal-openapi.json:/usr/share/nginx/html/openapi.json:ro" nginx:1.18.0 >/dev/null
     # status: a monitoring dashboard nobody listed in the inventory (Grafana 8.2.0)
     docker run -d --name trace-lab-status -p 127.0.0.1:18083:3000 \
       -e GF_SERVER_ROOT_URL=http://status.trace-lab.internal/ -e GF_ANALYTICS_REPORTING_ENABLED=false \
       -e GF_ANALYTICS_CHECK_FOR_UPDATES=false -e GF_SECURITY_ADMIN_PASSWORD="$GF_PASS" \
       -e GF_AUTH_ANONYMOUS_ENABLED=false grafana/grafana:8.2.0 >/dev/null
     # uat: a forgotten UAT copy of the login portal, also not in the inventory
+    # the UAT copy also answers GraphQL introspection without login (a recorded answer, served as a file)
     docker run -d --name trace-lab-uat -p 127.0.0.1:18084:80 \
-      -v "$PAGES/uat.html:/usr/share/nginx/html/index.html:ro" nginx:1.18.0 >/dev/null
+      -v "$PAGES/uat.html:/usr/share/nginx/html/index.html:ro" \
+      -v "$PAGES/uat-graphql.json:/usr/share/nginx/html/graphql:ro" nginx:1.18.0 >/dev/null
     echo "Waiting for the lab to start (Grafana takes up to a minute)..."
     for _ in $(seq 1 30); do
       code=$(curl -s -o /dev/null -m 3 -w "%{http_code}" http://127.0.0.1:18083/login || true)

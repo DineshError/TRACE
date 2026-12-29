@@ -33,7 +33,9 @@ def _match(domain: str, cat):
     return None
 
 
-def discover(obs: dict, owned: list[str], seed_domains: list[str]) -> dict:
+def discover(obs: dict, owned: list[str], seed_domains: list[str], carried_scripts: list[dict] | None = None) -> dict:
+    """carried_scripts: script links from the last full scan, for a quick (DNS-only) re-check that
+    fetched no pages, so vendors seen only in page HTML do not vanish between full scans."""
     at = obs["observed_at"]
     cat = _catalogue()
     vendors: dict[str, dict] = {}
@@ -94,6 +96,14 @@ def discover(obs: dict, owned: list[str], seed_domains: list[str]) -> dict:
             v["evidence"].append(e.to_dict())
             links.append({"vendor": v["name"], "host": h, "relation": "loads_script_from", "script": s, "sri": sri,
                           "evidence": [e.to_dict()], "confidence": 0.98})
+    for l in carried_scripts or []:
+        if l["host"] not in owned_set or (obs["http"].get(l["host"]) or {}).get("scripts"):
+            continue
+        v, _ = vend(host_of(l["script"]))
+        v["assets"].append(l["host"])
+        v["relations"].add("loads_script_from")
+        v["evidence"].extend(l["evidence"])
+        links.append(dict(l, vendor=v["name"]))
     for apex in seed_domains:
         rec = obs["dns"].get(apex) or {}
         for mx in rec.get("MX", []):
